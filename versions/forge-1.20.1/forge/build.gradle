@@ -1,0 +1,119 @@
+plugins {
+    id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
+    id 'org.spongepowered.mixin' version '0.7.+'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+minecraft {
+    // 1.20.1 ships official (Mojang) names for the sources, but the running game speaks SRG,
+    // so the jar goes through reobf and the mixins get a generated refmap.
+    mappings channel: 'official', version: project.minecraft_version
+
+    runs {
+        client {
+            workingDirectory project.file('run')
+            property 'forge.logging.console.level', 'debug'
+            mods {
+                mcfriend {
+                    source sourceSets.main
+                }
+            }
+        }
+        server {
+            workingDirectory project.file('run-server')
+            property 'forge.logging.console.level', 'debug'
+            args '--nogui'
+            mods {
+                mcfriend {
+                    source sourceSets.main
+                }
+            }
+        }
+    }
+}
+
+mixin {
+    add sourceSets.main, 'mcfriend.refmap.json'
+    config 'mcfriend.mixins.json'
+    config 'mcfriend.client.mixins.json'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}"
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+// The shared sources are compiled by every loader project; nothing in them may name a loader.
+sourceSets {
+    main {
+        java {
+            srcDirs = ['src/main/java', '../common/src/main/java']
+        }
+        resources {
+            srcDirs = ['src/main/resources', '../common/src/main/resources']
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.encoding = 'UTF-8'
+    it.options.release = 17
+}
+
+// Forge discovers a development mod by looking for mods.toml and the @Mod classes in the same
+// directory, so resources are staged next to the compiled classes instead of build/resources/main.
+sourceSets.main.output.resourcesDir = layout.buildDirectory.dir('classes/java/main').get().asFile
+
+// Reobfuscation to the runtime names of 1.20.1 (SRG) and the manifest entries Forge reads on start.
+tasks.named('jar', Jar).configure {
+    manifest {
+        attributes 'MixinConfigs': 'mcfriend.mixins.json,mcfriend.client.mixins.json',
+                   'Specification-Title': project.archives_base_name,
+                   'Specification-Vendor': 'donila',
+                   'Specification-Version': '1',
+                   'Implementation-Title': project.name,
+                   'Implementation-Version': project.version,
+                   'Implementation-Vendor': 'donila'
+    }
+    finalizedBy 'reobfJar'
+}
+
+// Same guard as the Fabric project: shared code must stay loader-neutral.
+tasks.register('checkCommonPurity') {
+    def common = layout.projectDirectory.dir('../common/src/main/java')
+    def offenders = []
+    doLast {
+        def count = 0
+        common.asFile.eachFileRecurse { file ->
+            if (file.isFile() && file.name.endsWith('.java')) {
+                count++
+                def text = file.getText('UTF-8')
+                if (text.contains('net.fabricmc') || text.contains('net.minecraftforge')) {
+                    offenders << file
+                }
+            }
+        }
+        if (!offenders.isEmpty()) {
+            throw new GradleException("common/ must stay loader-neutral, offending files:\n" + offenders.join('\n'))
+        }
+        println "common/ is loader-neutral (${count} files)"
+    }
+}
+
+tasks.named('compileJava') {
+    dependsOn 'checkCommonPurity'
+}

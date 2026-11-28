@@ -1,0 +1,69 @@
+plugins {
+    id 'fabric-loom' version '1.9.2'
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+// Multiloader layout: the platform-independent code lives in ../common and is
+// compiled by every loader project. Nothing in common may reference a loader API.
+sourceSets {
+    main {
+        java {
+            srcDirs = ['src/main/java', '../../common/src/main/java']
+        }
+        resources {
+            srcDirs = ['src/main/resources', '../../common/src/main/resources']
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 21
+    it.options.encoding = 'UTF-8'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+jar {
+    from('src/main/resources/LICENSE_mcfriend') {
+        rename { "${it}_${project.base.archivesName.get()}" }
+    }
+}
+
+// The shared sources must stay loader-neutral: they are compiled by every loader project,
+// so a stray Fabric import would make the Forge build fail for no visible reason.
+tasks.register('checkCommonPurity') {
+    group = 'verification'
+    description = 'Fails if anything under common/ references a loader API.'
+    doLast {
+        def offenders = fileTree('../../common/src/main/java') {
+            include '**/*.java'
+        }.findAll { it.getText('UTF-8').contains('net.fabricmc') }
+        if (!offenders.isEmpty()) {
+            throw new GradleException("common/ must not reference the Fabric API:\n" + offenders.collect { it.path }.join('\n'))
+        }
+        println "common/ is loader-neutral (${fileTree('../../common/src/main/java').matching { include '**/*.java' }.files.size()} files)"
+    }
+}
+
+check.dependsOn 'checkCommonPurity'

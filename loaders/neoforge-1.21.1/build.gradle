@@ -1,0 +1,100 @@
+plugins {
+    id 'net.neoforged.moddev' version '2.0.78'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+neoForge {
+    // 1.21.1 line of NeoForge. NeoForge runs on official (Mojang) names since 20.5,
+    // so there is no reobf step and mixin targets need no refmap.
+    version = project.neoforge_version
+
+    runs {
+        client {
+            client()
+            gameDirectory = project.file('run')
+        }
+        server {
+            server()
+            gameDirectory = project.file('run-server')
+            programArgument '--nogui'
+        }
+    }
+
+    mods {
+        mcfriend {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+// The shared sources are compiled by every loader project; nothing in them may name a loader.
+sourceSets {
+    main {
+        java {
+            srcDirs = ['src/main/java', '../../common/src/main/java']
+        }
+        resources {
+            srcDirs = ['src/main/resources', '../../common/src/main/resources']
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.encoding = 'UTF-8'
+    it.options.release = 21
+}
+
+// NeoForge discovers a development mod by looking for neoforge.mods.toml next to the classes.
+sourceSets.main.output.resourcesDir = layout.buildDirectory.dir('classes/java/main').get().asFile
+
+tasks.named('jar', Jar).configure {
+    manifest {
+        attributes 'MixinConfigs': 'mcfriend.mixins.json,mcfriend.client.mixins.json',
+                   'Specification-Title': project.archives_base_name,
+                   'Specification-Vendor': 'donila',
+                   'Specification-Version': '1',
+                   'Implementation-Title': project.name,
+                   'Implementation-Version': project.version,
+                   'Implementation-Vendor': 'donila'
+    }
+}
+
+// Same guard as the other loader projects: shared code must stay loader-neutral.
+tasks.register('checkCommonPurity') {
+    def common = layout.projectDirectory.dir('../../common/src/main/java')
+    def offenders = []
+    doLast {
+        def count = 0
+        common.asFile.eachFileRecurse { file ->
+            if (file.isFile() && file.name.endsWith('.java')) {
+                count++
+                def text = file.getText('UTF-8')
+                if (text.contains('net.fabricmc') || text.contains('net.minecraftforge') || text.contains('net.neoforged')) {
+                    offenders << file
+                }
+            }
+        }
+        if (!offenders.isEmpty()) {
+            throw new GradleException("common/ must stay loader-neutral, offending files:\n" + offenders.join('\n'))
+        }
+        println "common/ is loader-neutral (${count} files)"
+    }
+}
+
+tasks.named('compileJava') {
+    dependsOn 'checkCommonPurity'
+}

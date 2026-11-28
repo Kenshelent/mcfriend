@@ -1,0 +1,62 @@
+name: build
+
+# CI — это статус-чек для ревью: без зелёной сборки PR не сливается (docs/REVIEW.md).
+# Каждая цель собирается своей джобой, чтобы падение одной не скрывало остальные.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: fabric-1.21.1
+            dir: loaders/fabric-1.21.1
+            java: 21
+          - target: forge-1.21.1
+            dir: loaders/forge-1.21.1
+            java: 21
+          - target: neoforge-1.21.1
+            dir: loaders/neoforge-1.21.1
+            java: 21
+          - target: forge-1.20.1
+            dir: versions/forge-1.20.1/forge
+            java: 21
+          - target: addon-example
+            dir: addons/example-addon
+            java: 21
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK ${{ matrix.java }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: build
+        working-directory: ${{ matrix.dir }}
+        run: ./gradlew build --console=plain --no-daemon
+
+      - name: jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: ${{ matrix.dir }}/build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 14
