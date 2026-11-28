@@ -10,17 +10,13 @@
 .PARAMETER Targets
     Список целей. По умолчанию все четыре цели мода.
 
-.PARAMETER IncludeAddon
-    Добавить сборку шаблона аддона (addons/example-addon).
-
 .EXAMPLE
     .\tools\build-all.ps1
-    .\tools\build-all.ps1 -Targets neoforge-1.21.1 -IncludeAddon
+    .\tools\build-all.ps1 -Targets neoforge-1.21.1
 #>
 [CmdletBinding()]
 param(
-    [string[]] $Targets = @('fabric-1.21.1', 'forge-1.21.1', 'neoforge-1.21.1', 'forge-1.20.1'),
-    [switch] $IncludeAddon
+    [string[]] $Targets = @('fabric-1.21.1', 'forge-1.21.1', 'neoforge-1.21.1', 'forge-1.20.1')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,13 +30,9 @@ $targetDirs = @{
     'forge-1.21.1'    = 'loaders/forge-1.21.1'
     'neoforge-1.21.1' = 'loaders/neoforge-1.21.1'
     'forge-1.20.1'    = 'versions/forge-1.20.1/forge'
-    'addon-example'   = 'addons/example-addon'
 }
 
 if ($Targets.Count -eq 1 -and $Targets[0] -like '*,*') { $Targets = $Targets[0] -split ',' }
-if ($IncludeAddon -and ($Targets -notcontains 'addon-example')) {
-    $Targets = $Targets + 'addon-example'
-}
 
 function Find-Jdk21 {
     $candidates = @()
@@ -113,7 +105,7 @@ foreach ($name in $Targets) {
 
     $reason = ''
     if (-not $ok) {
-        $tail = Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue | Select-String -Pattern 'error:|FAILED|Что пошло не так|What went wrong' | Select-Object -First 3
+        $tail = Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue | Select-String -Pattern 'error:|FAILED|What went wrong' | Select-Object -First 3
         $reason = ($tail | ForEach-Object { $_.Line.Trim() }) -join ' | '
         if (-not $reason) { $reason = 'см. ' + $log }
     }

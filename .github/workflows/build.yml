@@ -33,9 +33,6 @@ jobs:
           - target: forge-1.20.1
             dir: versions/forge-1.20.1/forge
             java: 21
-          - target: addon-example
-            dir: addons/example-addon
-            java: 21
 
     steps:
       - uses: actions/checkout@v4

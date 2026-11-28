@@ -73,7 +73,6 @@ function Group-Of([string] $path) {
     if ($path -like 'loaders/forge*') { return 'loaders/forge-1.21.1' }
     if ($path -like 'loaders/neoforge*') { return 'loaders/neoforge-1.21.1' }
     if ($path -like 'versions/forge-1.20.1*') { return 'versions/forge-1.20.1' }
-    if ($path -like 'addons/*') { return 'addons' }
     if ($path -like 'docs/*') { return 'docs' }
     if ($path -like 'tools/*') { return 'tools' }
     if ($path -like '.github/*') { return '.github (CI/ревью)' }
@@ -122,7 +121,6 @@ if (@($files | Where-Object { $_ -like 'versions/forge-1.20.1/*' }).Count -gt 0)
 if (@($files | Where-Object { $_ -like 'loaders/fabric*' }).Count -gt 0) { $affected.Add('fabric-1.21.1') }
 if (@($files | Where-Object { $_ -like 'loaders/forge*' }).Count -gt 0) { $affected.Add('forge-1.21.1') }
 if (@($files | Where-Object { $_ -like 'loaders/neoforge*' }).Count -gt 0) { $affected.Add('neoforge-1.21.1') }
-if (@($files | Where-Object { $_ -like 'addons/*' }).Count -gt 0) { $affected.Add('addon-example') }
 
 $affected = @($affected | Sort-Object -Unique)
 if ($affected.Count -eq 0) {
@@ -135,24 +133,21 @@ Write-Output ''
 
 if ($Build -and $affected.Count -gt 0) {
     Write-Output '### Сборка'
-    $addon = ($affected -contains 'addon-example')
-    $modTargets = @($affected | Where-Object { $_ -ne 'addon-example' })
-    if ($modTargets.Count -eq 0) { $modTargets = @('fabric-1.21.1') }
-    $buildArgs = @('-Targets', ($modTargets -join ','), '-File', (Join-Path $PSScriptRoot 'build-all.ps1'))
-    if ($addon) { $buildArgs += '-IncludeAddon' }
+    $buildArgs = @('-Targets', ($affected -join ','), '-File', (Join-Path $PSScriptRoot 'build-all.ps1'))
     & powershell -NoProfile -ExecutionPolicy Bypass @buildArgs
     Write-Output ''
 }
 
 Write-Output '### Чек-лист владельца'
 @(
-    '[ ] карта изменений понятна: тронут слой common / loaders / versions / addons / docs',
+    '[ ] карта изменений понятна: тронут слой common / loaders / versions / docs',
     '[ ] checkCommonPurity зелёный (нет лоадерных импортов в common)',
     '[ ] сборка всех затронутых целей зелёная, jar-ы на месте',
     '[ ] миксины применились: в логе есть "Mixing ... into ..." для каждого',
     '[ ] в игре проверено то, что затронуто правкой (инварианты ARCHITECTURE §7)',
     '[ ] непроверенное названо честно, а не выдано за проверенное',
     '[ ] нет потери фич: старые возможности живы',
+    '[ ] поведение мода не менялось: правка только про совместимость',
     '[ ] нет мусора: build/, run/, *.log, .bak, закомментированный код',
     '[ ] русские идентификаторы сохранены, форматирование не перемешано со смыслом'
 ) | ForEach-Object { Write-Output ('  ' + $_) }
