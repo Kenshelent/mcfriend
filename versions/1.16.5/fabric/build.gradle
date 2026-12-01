@@ -1,0 +1,83 @@
+plugins {
+    id 'fabric-loom' version '1.11.8'
+    id 'maven-publish'
+}
+
+version = '1.0.0-1.16.5'
+group = 'net.donila'
+
+base {
+    archivesName = 'mcfriend'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft 'com.mojang:minecraft:1.16.5'
+    mappings 'net.fabricmc:yarn:1.16.5+build.10:v2'
+    modImplementation 'net.fabricmc:fabric-loader:0.16.9'
+    modImplementation 'net.fabricmc.fabric-api:fabric-api:0.42.0+1.16'
+    compileOnly 'org.slf4j:slf4j-api:1.7.30'
+}
+
+// Multiloader layout: shared loader-neutral code lives in ../common.
+sourceSets {
+    main {
+        java {
+            srcDirs = ['src/main/java', '../common/src/main/java']
+        }
+        resources {
+            srcDirs = ['src/main/resources', '../common/src/main/resources']
+        }
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 16
+    options.compilerArgs += ['-Xmaxerrs', '10000']
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand 'version': project.version
+    }
+}
+
+loom {
+    runs {
+        client { vmArgs('-Xmx2g') }
+        server { vmArgs('-Xmx2g') }
+    }
+}
+
+// Shared sources must stay loader-neutral: a stray Fabric import would break a
+// future Forge/NeoForge build of the same common for no visible reason here.
+tasks.register('checkCommonPurity') {
+    group = 'verification'
+    description = 'Fails if anything under common/ references a loader API.'
+    doLast {
+        def offenders = fileTree('../common/src/main/java') {
+            include '**/*.java'
+        }.filter { f ->
+            f.text.contains('net.fabricmc') || f.text.contains('net.minecraftforge') || f.text.contains('net.neoforged')
+        }
+        if (!offenders.isEmpty()) {
+            throw new GradleException('common/ is not loader-neutral:\n' + offenders.collect { '  ' + it }.join('\n'))
+        }
+    }
+}
+
+tasks.named('build') {
+    dependsOn 'checkCommonPurity'
+}

@@ -20,10 +20,16 @@
 | Forge 1.21.1 | 1.21.1 | Forge 52.1.20 | `loaders/forge-1.21.1/` | 21 |
 | NeoForge 1.21.1 | 1.21.1 | NeoForge 21.1.209 | `loaders/neoforge-1.21.1/` | 21 |
 | Forge 1.20.1 | 1.20.1 | Forge 47.4.28 | `versions/forge-1.20.1/forge/` | 17 |
+| Fabric 1.16.5 | 1.16.5 | Fabric Loader 0.16.9, API 0.42.0+1.16 | `versions/1.16.5/fabric/` | 21 |
+| Forge 1.16.5 | 1.16.5 | Forge 36.2.39 | `versions/1.16.5/forge/` | 8 |
 
 У 1.20.1 **своя копия** общего кода (`versions/forge-1.20.1/common/`), потому что API 1.20.1
 и 1.21.1 расходятся слишком сильно для одной папки с `if`-ветками. Расхождение описано
 в `versions/forge-1.20.1/DELTA.md` — это контракт ветки, а не пожелание.
+
+У 1.16.5 тоже своя копия (`versions/1.16.5/common/`) на два лоадера сразу: Fabric собирается
+`gradlew build` на JDK 21, Forge — конвейером `versions/1.16.5/build.ps1` (транспайл в Java 8,
+ремап yarn→MCP, `reobfJar`). Расхождение и порядок сборки — в `versions/1.16.5/DELTA.md`.
 
 ---
 
