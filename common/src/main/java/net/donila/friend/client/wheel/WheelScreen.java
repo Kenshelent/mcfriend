@@ -9,6 +9,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.ArrayList;
 import java.util.List;
+import net.donila.friend.client.glow.GlowConfigScreen;
+import net.donila.friend.client.glow.PointerHud;
 import net.donila.friend.platform.Platform;
 import net.donila.friend.wheel.WheelPick;
 import net.donila.friend.wheel.WheelShow;
@@ -111,6 +113,33 @@ public class WheelScreen extends Screen {
 
     protected void init() {
         boolean впервые = !this.начато;
+        if (впервые) {
+            this.колесо.ответы().removeIf(answer -> {
+                String id = answer.id();
+                return "подсветить".equals(id) || "указать".equals(id) || "пассив".equals(id) || "актив".equals(id) || "настройки_подсветки".equals(id);
+            });
+            this.колесо.ответы().add(new WheelShow.Ответ(
+                "пассив",
+                PointerHud.passiveOn() ? "Пассивное отслеживание · вкл" : "Пассивное отслеживание",
+                true,
+                "",
+                "Отслеживание"
+            ));
+            this.колесо.ответы().add(new WheelShow.Ответ(
+                "актив",
+                PointerHud.searching() ? "Активный поиск · вкл" : "Активный поиск",
+                true,
+                "",
+                "Отслеживание"
+            ));
+            this.колесо.ответы().add(new WheelShow.Ответ(
+                "настройки_подсветки",
+                "Настройка подсветки",
+                true,
+                "",
+                "Отслеживание"
+            ));
+        }
         this.начато = true;
         this.cx = this.width / 2.0F;
         this.cy = this.height / 2.0F;
@@ -620,6 +649,10 @@ public class WheelScreen extends Screen {
 
     private void выбрать(WheelScreen.Кнопка к) {
         this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+        if ("настройки_подсветки".equals(к.ответ.id())) {
+            this.minecraft.setScreen(new GlowConfigScreen(null));
+            return;
+        }
         к.нажата = true;
         this.выбранВ = Util.getMillis();
         Platform.get().sendToServer(new WheelPick(к.ответ.id(), this.колесо.кровать()));

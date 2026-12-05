@@ -4,6 +4,7 @@ import net.donila.friend.platform.ClientOnly;
 
 import com.mojang.blaze3d.platform.InputConstants.Type;
 import net.donila.friend.platform.Platform;
+import net.donila.friend.client.glow.PointerHud;
 import net.donila.friend.client.okno.ОкноБориКлиент;
 import net.donila.friend.client.skills.SkillsScreen;
 import net.donila.friend.client.wheel.WheelScreen;
@@ -16,6 +17,8 @@ import net.donila.friend.debug.TraceMode;
 import net.donila.friend.entity.BoryaBag;
 import net.donila.friend.entity.ModEntities;
 import net.donila.friend.face.Peepers;
+import net.donila.friend.glow.GlowSettings;
+import net.donila.friend.glow.TrackPayload;
 import net.donila.friend.home.BoryaBeds;
 import net.donila.friend.home.HomeZones;
 import net.donila.friend.home.PlacedMarks;
@@ -81,6 +84,16 @@ public class McFriendClient {
             ВерстакПоказ.TYPE, (payload, context) -> context.client().execute(() -> ВерстакПризрак.показ(payload.on(), payload.печка()))
         );
         Platform.get().network().onClient(HomeZones.TYPE, (payload, context) -> context.client().execute(() -> PlacedRenderer.accept(payload)));
+        GlowSettings.load();
+        Platform.get().network().onClient(TrackPayload.TYPE, (payload, context) -> context.client().execute(() -> {
+            switch (payload.action()) {
+                case TrackPayload.PASSIVE -> PointerHud.toggle();
+                case TrackPayload.SEARCH_ON -> PointerHud.onSearchStart();
+                case TrackPayload.SEARCH_OFF, TrackPayload.SEARCH_FOUND -> PointerHud.onSearchStop();
+                default -> {
+                }
+            }
+        }));
         Platform.get().network().onClient(HoldKeys.TYPE, (payload, context) -> {
             Minecraft client = Minecraft.getInstance();
             client.options.keyUp.setDown(payload.forward());
@@ -97,13 +110,17 @@ public class McFriendClient {
             PlacedRenderer.forget();
             BedPawRenderer.forget();
             ВерстакПризрак.forget();
+            PointerHud.reset();
             client.options.keyUp.setDown(false);
             client.options.keySprint.setDown(false);
             client.options.keyJump.setDown(false);
         });
         Platform.get().client().tickEnd(Bubbles::слушать);
         Platform.get().client().tickEnd(МирЗагруженКлиент::тик);
-        Platform.get().client().hud((холст, доля) -> BubbleHud.draw(холст));
+        Platform.get().client().hud((холст, доля) -> {
+            BubbleHud.draw(холст);
+            PointerHud.render(холст, доля.getGameTimeDeltaPartialTick(false));
+        });
         Platform.get().client().tickEnd(
                 client -> {
                     WalkerWatch.tick(client);

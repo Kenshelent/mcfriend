@@ -28,6 +28,8 @@ import net.donila.friend.entity.OwnLoading;
 import net.donila.friend.entity.ЗлыеВокругБори;
 import net.donila.friend.entity.Появление;
 import net.donila.friend.face.Peepers;
+import net.donila.friend.glow.ActiveSearch;
+import net.donila.friend.glow.TrackPayload;
 import net.donila.friend.home.BoryaBedSync;
 import net.donila.friend.home.BoryaBeds;
 import net.donila.friend.home.HomeGuess;
@@ -139,8 +141,13 @@ public class McFriend {
         Platform.get().network().onServer(WheelPick.TYPE, (выбор, context) -> context.server().execute(() -> Wheel.выбрал(context.player(), выбор)));
         ОкноБориСервер.register();
         Platform.get().network().s2c(BoryaBeds.TYPE, BoryaBeds.CODEC);
+        Platform.get().network().s2c(TrackPayload.TYPE, TrackPayload.CODEC);
         Platform.get().events().serverTickEnd(BoryaBedSync::тик);
-        Platform.get().events().playerDisconnect((обработчик, сервер) -> BoryaBedSync.забыть(обработчик));
+        Platform.get().events().serverTickEnd(ActiveSearch::tick);
+        Platform.get().events().playerDisconnect((обработчик, сервер) -> {
+            BoryaBedSync.забыть(обработчик);
+            ActiveSearch.disconnect(обработчик);
+        });
         Platform.get().events().useBlock((игрок, мир, рука, куда) -> {
             if (!мир.isClientSide && мир instanceof ServerLevel сервер) {
                 BlockPos где = куда.getBlockPos();

@@ -10,6 +10,8 @@ import net.donila.friend.McFriend;
 import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.entity.ModEntities;
 import net.donila.friend.entity.Появление;
+import net.donila.friend.glow.ActiveSearch;
+import net.donila.friend.glow.TrackPayload;
 import net.donila.friend.home.BoryaBed;
 import net.donila.friend.home.HomeMemory;
 import net.donila.friend.meter.Tiredness;
@@ -613,6 +615,16 @@ public final class Wheel {
     }
 
     public static boolean выбрал(ServerPlayer игрок, WheelPick выбор) {
+        String id = выбор.id();
+        if ("пассив".equals(id)) {
+            Platform.get().sendToPlayer(игрок, new TrackPayload(TrackPayload.PASSIVE));
+            return true;
+        }
+        if ("актив".equals(id)) {
+            ActiveSearch.toggle(игрок);
+            return true;
+        }
+
         BoryaEntity боря = ближний(игрок);
         if (боря == null) {
             return false;

@@ -26,6 +26,7 @@ import net.donila.friend.diary.Where;
 import net.donila.friend.drop.Drops;
 import net.donila.friend.face.Eyes;
 import net.donila.friend.face.Faced;
+import net.donila.friend.glow.GlowSettings;
 import net.donila.friend.home.BoryaBed;
 import net.donila.friend.home.HomeEvents;
 import net.donila.friend.home.HomeMemory;
@@ -3468,6 +3469,14 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
         }
 
         nbt.put("Выключатели", mine);
+    }
+
+    @Override
+    public int getTeamColor() {
+        if (this.level().isClientSide && this.isCurrentlyGlowing()) {
+            return 0xFF000000 | GlowSettings.glow();
+        }
+        return super.getTeamColor();
     }
 
     static {
