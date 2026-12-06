@@ -16,6 +16,7 @@ import net.donila.friend.home.BoryaBed;
 import net.donila.friend.home.HomeGuess;
 import net.donila.friend.home.HomeMemory;
 import net.donila.friend.meter.Tiredness;
+import net.donila.friend.okno.ОкноБориСервер;
 import net.donila.friend.skills.BoryaProgress;
 import net.donila.friend.skills.FightProgress;
 import net.donila.friend.skills.MineProgress;
@@ -664,7 +665,17 @@ public final class Wheel {
     public static void открыть(ServerPlayer игрок, WheelAsk просьба) {
         BoryaEntity боря = ближний(игрок);
         if (боря == null) {
-            игрок.displayClientMessage(Component.literal("Бори рядом нет"), true);
+            BoryaEntity далеко = ОкноБориСервер.чей(игрок);
+            if (далеко == null) {
+                игрок.displayClientMessage(Component.literal("Бори в этом мире нет"), true);
+            } else {
+                List<WheelShow.Ответ> ответы = new ArrayList<>();
+                int очковНавыков = (BoryaProgress.естьНаЧтоПотратить() ? BoryaProgress.очки() : 0)
+                    + (FightProgress.естьНаЧтоПотратить() ? FightProgress.очки() : 0)
+                    + (MineProgress.естьНаЧтоПотратить() ? MineProgress.очки() : 0);
+                ответы.add(new WheelShow.Ответ("навыки", очковНавыков > 0 ? "Навыки (+" + очковНавыков + ")" : "Навыки", true, ""));
+                Platform.get().sendToPlayer(игрок, new WheelShow(далеко.getName().getString(), ответы, Long.MIN_VALUE));
+            }
         } else {
             BlockPos кровать = кровать(игрок, просьба.смотрю());
             Platform.get().sendToPlayer(

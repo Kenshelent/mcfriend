@@ -124,8 +124,8 @@ public class WheelScreen extends Screen {
                 String id = answer.id();
                 return "подсветить".equals(id) || "указать".equals(id) || "пассив".equals(id) || "актив".equals(id) || "настройки_подсветки".equals(id);
             });
-            boolean погиб = this.колесо.ответы().stream().anyMatch(a -> "оживить".equals(a.id()));
-            String папкаПоиска = погиб ? "Отслеживание" : "Действие…/Отслеживание…";
+            boolean естьДействие = this.колесо.ответы().stream().anyMatch(a -> a.папка().startsWith("Действие…"));
+            String папкаПоиска = естьДействие ? "Действие…/Отслеживание…" : "Отслеживание";
             this.колесо.ответы().add(new WheelShow.Ответ(
                 "пассив",
                 PointerHud.passiveOn() ? "Пассивное отслеживание · вкл" : "Пассивное отслеживание",

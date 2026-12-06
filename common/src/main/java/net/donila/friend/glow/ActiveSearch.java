@@ -5,8 +5,9 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import net.donila.friend.entity.BoryaEntity;
+import net.donila.friend.entity.ModEntities;
+import net.donila.friend.okno.ОкноБориСервер;
 import net.donila.friend.platform.Platform;
-import net.donila.friend.wheel.Wheel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -32,7 +33,7 @@ public final class ActiveSearch {
 
         State state = new State();
         ACTIVE.put(player.getUUID(), state);
-        BoryaEntity borya = Wheel.ближний(player);
+        BoryaEntity borya = ОкноБориСервер.чей(player);
         if (borya != null) {
             state.borya = borya.getUUID();
             glow(borya);
@@ -80,7 +81,7 @@ public final class ActiveSearch {
     }
 
     private static boolean follow(ServerPlayer player, State state) {
-        BoryaEntity borya = Wheel.ближний(player);
+        BoryaEntity borya = ОкноБориСервер.чей(player);
         UUID next = borya == null ? null : borya.getUUID();
         if (state.borya != null && !state.borya.equals(next)) {
             UUID previous = state.borya;
@@ -98,7 +99,7 @@ public final class ActiveSearch {
             state.greeted = true;
             BoryaQuips.glow(player, borya);
         }
-        if (spotted(player, borya)) {
+        if (borya.level() == player.level() && spotted(player, borya)) {
             state.seen++;
             if (state.seen >= FOUND_TICKS) {
                 BoryaQuips.found(borya);
@@ -139,11 +140,9 @@ public final class ActiveSearch {
         if (boryaId == null || stillTracked(boryaId)) {
             return;
         }
-        for (BoryaEntity borya : player.serverLevel().getEntitiesOfClass(BoryaEntity.class, player.getBoundingBox().inflate(160.0))) {
-            if (boryaId.equals(borya.getUUID())) {
-                borya.removeEffect(MobEffects.GLOWING);
-                return;
-            }
+        for (BoryaEntity borya : player.serverLevel().getEntities(ModEntities.BORYA, б -> boryaId.equals(б.getUUID()))) {
+            borya.removeEffect(MobEffects.GLOWING);
+            return;
         }
     }
 
