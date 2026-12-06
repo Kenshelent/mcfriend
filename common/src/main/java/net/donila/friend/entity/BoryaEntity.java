@@ -45,6 +45,7 @@ import net.donila.friend.perception.Ears;
 import net.donila.friend.perception.Weather;
 import net.donila.friend.skills.BoryaProgress;
 import net.donila.friend.skills.FightProgress;
+import net.donila.friend.skills.MineProgress;
 import net.donila.friend.talk.Bubble;
 import net.donila.friend.talk.Lines;
 import net.donila.friend.talk.Met;
@@ -111,6 +112,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.Holder;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -171,6 +173,7 @@ import net.minecraft.world.level.levelgen.Heightmap.Types;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
@@ -290,6 +293,15 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
     private boolean вКровать;
     private long злойОтказалДо = -1L;
     private boolean погиб;
+    private UUID оживляет;
+    private int оживлениеТик = -1;
+    private static final int ОЖИВЛЕНИЕ_ТИКОВ = 30;
+    private static final String[] ФРАЗЫ_ОЖИЛ = new String[]{
+        "Ох… спасибо… я думал, всё… Есть хочется ужасно.",
+        "Уф… живой… Спасибо, что поднял. Я еле стою.",
+        "Голова кружится… Спасибо. Не найдётся чего-нибудь поесть?",
+        "Ай… ну и досталось мне. Спасибо, друг."
+    };
     private long пострадалВ = -4611686018427387904L;
     static final int ЛЕЧИТСЯ_ПОСЛЕ = 200;
     static final int ЛЕЧИТСЯ_КАЖДЫЕ = 80;
@@ -629,6 +641,7 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
             }
 
             if (!this.level().isClientSide) {
+                this.тикОживления();
                 long сейчас = this.level().getGameTime();
                 boolean злится = сейчас < this.обиделсяДо && this.isAlive() && !this.isSleeping() && !this.вОбмороке();
                 Task дело = this.tasks.current();
@@ -1858,22 +1871,67 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
         this.бросили = было;
     }
 
+    private static final String[] НАВЫК_НОВЫЙ = new String[]{
+        "О! Кажется, я чему-то новому научился!",
+        "Эй, у меня новое очко навыка! Посмотри, чему меня научить.",
+        "Чувствую себя умнее. Глянь навыки, когда сможешь!",
+        "Ого, я стал опытнее! Можешь открыть мне новый навык.",
+        "У меня очко навыка появилось! Не забудь заглянуть."
+    };
+    private static final String[] НАВЫК_НАПОМНИТЬ = new String[]{
+        "Кстати, у меня всё ещё лежит очко навыка…",
+        "Если что, я готов чему-нибудь научиться. Очко навыка ещё есть.",
+        "Я тут подумал… может, прокачаешь мне навык?",
+        "У меня очко навыка пылится, между прочим.",
+        "Когда будет время — загляни в мои навыки, ладно?"
+    };
+    private long навыкНапомнитьПосле = -1L;
+
     private void ждётОтвета() {
         if (this.tickCount % 40 == 0) {
-            boolean ждёт = Wheel.ждётОтвета(this);
-            if (ждёт || (FightProgress.естьНаЧтоПотратить() || BoryaProgress.естьНаЧтоПотратить()) && this.tickCount >= this.уровеньПоказанДо) {
+            if (Wheel.ждётОтвета(this)) {
                 if (this.level()
                     .getNearestPlayer(this.getX(), this.getY(), this.getZ(), 32.0, кто -> EntitySelector.NO_SPECTATORS.test(кто) && кто.isAlive()) instanceof ServerPlayer игрок
                     )
                  {
                     игрок.displayClientMessage(
-                        ждёт
-                            ? Component.translatable("mcfriend.wheel.waiting", new Object[]{Component.keybind("key.mcfriend.wheel")})
-                            : Component.translatable("mcfriend.fight.points"),
+                        Component.translatable("mcfriend.wheel.waiting", new Object[]{Component.keybind("key.mcfriend.wheel")}),
                         true
                     );
                 }
             }
+
+            this.напомнитьНавык();
+        }
+    }
+
+    private void напомнитьНавык() {
+        boolean естьОчки = FightProgress.естьНаЧтоПотратить()
+            || BoryaProgress.естьНаЧтоПотратить()
+            || MineProgress.естьНаЧтоПотратить();
+        if (!естьОчки) {
+            this.навыкНапомнитьПосле = -1L;
+            return;
+        }
+
+        long сейчас = this.level().getGameTime();
+        if (this.навыкНапомнитьПосле < 0L) {
+            this.навыкНапомнитьПосле = сейчас + 2400L;
+            return;
+        }
+
+        if (сейчас < this.навыкНапомнитьПосле) {
+            return;
+        }
+
+        if (!this.isAlive() || this.isSleeping() || this.вОбмороке() || this.дерётся || this.bubble.говорит()) {
+            return;
+        }
+
+        if (this.level()
+            .getNearestPlayer(this.getX(), this.getY(), this.getZ(), 16.0, кто -> EntitySelector.NO_SPECTATORS.test(кто) && кто.isAlive()) != null) {
+            this.bubble.сказать(НАВЫК_НАПОМНИТЬ[this.random.nextInt(НАВЫК_НАПОМНИТЬ.length)]);
+            this.навыкНапомнитьПосле = сейчас + 7200L + this.random.nextInt(4800);
         }
     }
 
@@ -1911,6 +1969,11 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
 
     public void показалУровень() {
         this.уровеньПоказанДо = this.tickCount + 60;
+        long сейчас = this.level().getGameTime();
+        this.навыкНапомнитьПосле = сейчас + 7200L + this.random.nextInt(2400);
+        if (!this.level().isClientSide && this.isAlive() && !this.isSleeping() && !this.вОбмороке() && !this.bubble.говорит()) {
+            this.bubble.сказать(НАВЫК_НОВЫЙ[this.random.nextInt(НАВЫК_НОВЫЙ.length)]);
+        }
     }
 
     public boolean ранен() {
@@ -1956,6 +2019,10 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
         Component причина = this.getCombatTracker().getDeathMessage();
         BlockPos где = this.blockPosition();
         this.bubble.замолчать();
+        if (this.дрова != null && !this.дрова.вопрос.isEmpty() && this.дрова.ответ.isEmpty()) {
+            this.дрова.вопрос = "";
+            this.дрова.ждётДо = -1L;
+        }
         this.tasks.прервать(this, "здоровье кончилось");
         this.stop();
         this.diary.write(this.level().getGameTime(), "без сознания", "упал без сознания", "", 1, "без сознания", причина.getString());
@@ -1969,9 +2036,87 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
     public void очнуться() {
         if (this.погиб) {
             this.погиб = false;
+            this.оживляет = null;
+            this.оживлениеТик = -1;
             this.setHealth(this.getMaxHealth());
             this.пострадалВ = -4611686018427387904L;
             McFriend.LOGGER.info("Боря: очнулся (/боря очнись)");
+        }
+    }
+
+    public boolean начатьОживление(Player player) {
+        if (!this.погиб || this.оживлениеТик >= 0) {
+            return false;
+        }
+        if (player.distanceTo(this) > 4.5) {
+            player.displayClientMessage(Component.literal("Подойди ближе к Боре"), true);
+            return false;
+        }
+        if (!player.getAbilities().instabuild && player.getHealth() <= 2.0F) {
+            player.displayClientMessage(Component.literal("Слишком мало здоровья, чтобы поднять Борю"), true);
+            return false;
+        }
+        this.оживляет = player.getUUID();
+        this.оживлениеТик = 0;
+        if (this.level() instanceof ServerLevel мир) {
+            мир.playSound(null, this.getX(), this.getY(), this.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.7F, 0.7F);
+        }
+        return true;
+    }
+
+    private void тикОживления() {
+        if (this.оживлениеТик < 0 || !this.погиб || !(this.level() instanceof ServerLevel мир)) {
+            this.оживляет = null;
+            this.оживлениеТик = -1;
+            return;
+        }
+
+        Player кто = this.оживляет == null ? null : мир.getPlayerByUUID(this.оживляет);
+        if (кто == null || !кто.isAlive() || кто.distanceTo(this) > 6.0) {
+            this.оживляет = null;
+            this.оживлениеТик = -1;
+            return;
+        }
+
+        Vec3 от = кто.position().add(0.0, 1.1, 0.0);
+        Vec3 к = this.position().add(0.0, 0.45, 0.0);
+        DustParticleOptions красный = new DustParticleOptions(new Vector3f(0.95F, 0.1F, 0.15F), 1.35F);
+
+        double шаг = (double)this.оживлениеТик / ОЖИВЛЕНИЕ_ТИКОВ;
+        for (int s = 0; s < 3; s++) {
+            double t = Math.max(0.0, Math.min(1.0, шаг - s * 0.08));
+            double px = Mth.lerp(t, от.x, к.x) + (this.random.nextDouble() - 0.5) * 0.18;
+            double py = Mth.lerp(t, от.y, к.y) + Math.sin(t * Math.PI) * 0.55 + (this.random.nextDouble() - 0.5) * 0.12;
+            double pz = Mth.lerp(t, от.z, к.z) + (this.random.nextDouble() - 0.5) * 0.18;
+            мир.sendParticles(красный, px, py, pz, 2, 0.03, 0.03, 0.03, 0.0);
+        }
+
+        if (this.оживлениеТик % 6 == 0) {
+            double px = Mth.lerp(шаг, от.x, к.x);
+            double py = Mth.lerp(шаг, от.y, к.y) + Math.sin(шаг * Math.PI) * 0.55;
+            double pz = Mth.lerp(шаг, от.z, к.z);
+            мир.sendParticles(ParticleTypes.HEART, px, py, pz, 1, 0.05, 0.05, 0.05, 0.0);
+        }
+
+        this.оживлениеТик++;
+        if (this.оживлениеТик >= ОЖИВЛЕНИЕ_ТИКОВ) {
+            this.оживляет = null;
+            this.оживлениеТик = -1;
+            if (!кто.getAbilities().instabuild && !кто.isInvulnerable()) {
+                float новоеХп = Math.max(1.0F, кто.getHealth() - 2.0F);
+                кто.hurt(мир.damageSources().magic(), 0.01F);
+                кто.setHealth(новоеХп);
+            }
+
+            this.погиб = false;
+            this.setHealth(4.0F);
+            this.meters.set("сытость", 2.0);
+            this.пострадалВ = мир.getGameTime();
+            мир.sendParticles(красный, this.getX(), this.getY() + 0.8, this.getZ(), 28, 0.4, 0.5, 0.4, 0.02);
+            мир.sendParticles(ParticleTypes.HEART, this.getX(), this.getY() + 1.2, this.getZ(), 6, 0.35, 0.3, 0.35, 0.02);
+            мир.playSound(null, this.getX(), this.getY(), this.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0F, 1.2F);
+            this.bubble.сказать(ФРАЗЫ_ОЖИЛ[this.random.nextInt(ФРАЗЫ_ОЖИЛ.length)]);
+            McFriend.LOGGER.info("Боря: ожил от игрока {} (4 HP, сытость 2.0)", кто.getName().getString());
         }
     }
 
@@ -2154,6 +2299,12 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
 
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (this.погиб && hand == InteractionHand.MAIN_HAND) {
+            if (!this.level().isClientSide) {
+                this.начатьОживление(player);
+            }
+            return InteractionResult.sidedSuccess(this.level().isClientSide);
+        }
         return InteractionResult.PASS;
     }
 

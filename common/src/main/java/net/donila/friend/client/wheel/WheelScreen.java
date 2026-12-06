@@ -11,6 +11,10 @@ import java.util.ArrayList;
 import java.util.List;
 import net.donila.friend.client.glow.GlowConfigScreen;
 import net.donila.friend.client.glow.PointerHud;
+import net.donila.friend.client.skills.SkillsScreen;
+import net.donila.friend.entity.BoryaEntity;
+import net.donila.friend.entity.ModEntities;
+import net.donila.friend.okno.ОкноБориОткрыть;
 import net.donila.friend.platform.Platform;
 import net.donila.friend.wheel.WheelPick;
 import net.donila.friend.wheel.WheelShow;
@@ -19,6 +23,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -73,6 +78,7 @@ public class WheelScreen extends Screen {
     private float cy;
     private boolean уходит;
     private long выбранВ = -1L;
+    private BoryaEntity куклаЦентр;
 
     public static boolean можноОткрыть(Minecraft игра) {
         if (ждётОтпускания && !клавишаНажата(игра)) {
@@ -118,26 +124,28 @@ public class WheelScreen extends Screen {
                 String id = answer.id();
                 return "подсветить".equals(id) || "указать".equals(id) || "пассив".equals(id) || "актив".equals(id) || "настройки_подсветки".equals(id);
             });
+            boolean погиб = this.колесо.ответы().stream().anyMatch(a -> "оживить".equals(a.id()));
+            String папкаПоиска = погиб ? "Отслеживание" : "Действие…/Отслеживание…";
             this.колесо.ответы().add(new WheelShow.Ответ(
                 "пассив",
                 PointerHud.passiveOn() ? "Пассивное отслеживание · вкл" : "Пассивное отслеживание",
                 true,
                 "",
-                "Отслеживание"
+                папкаПоиска
             ));
             this.колесо.ответы().add(new WheelShow.Ответ(
                 "актив",
                 PointerHud.searching() ? "Активный поиск · вкл" : "Активный поиск",
                 true,
                 "",
-                "Отслеживание"
+                папкаПоиска
             ));
             this.колесо.ответы().add(new WheelShow.Ответ(
                 "настройки_подсветки",
                 "Настройка подсветки",
                 true,
                 "",
-                "Отслеживание"
+                папкаПоиска
             ));
         }
         this.начато = true;
@@ -190,6 +198,10 @@ public class WheelScreen extends Screen {
         }
 
         this.центрH = this.строкиВопроса.size() * 15 + (this.назадВидно ? 10 : 0);
+        if (this.папка.isEmpty()) {
+            this.центрW = Math.max(this.центрW, 56.0F);
+            this.центрH = Math.max(this.центрH, 68.0F);
+        }
         this.радиус = Math.max(this.центрW, this.центрH) / 2.0F + 6.0F;
         float запрет = 2.0F * this.радиус;
         int n = this.кнопки.size();
@@ -304,7 +316,7 @@ public class WheelScreen extends Screen {
             this.рисоватьКнопку(context, к);
         }
 
-        this.рисоватьВопрос(context);
+        this.рисоватьВопрос(context, mouseX, mouseY);
         if (!this.уходит) {
             for (WheelScreen.Кнопка к : this.кнопки) {
                 if (!к.ответ.можно() && !к.ответ.почему().isEmpty() && this.под(к, mouseX, mouseY)) {
@@ -363,9 +375,37 @@ public class WheelScreen extends Screen {
         }
     }
 
-    private void рисоватьВопрос(GuiGraphics g) {
+    private boolean надБорейВЦентре(double mouseX, double mouseY) {
+        return this.вопрос.o > 0.4F && Math.hypot(mouseX - this.cx, mouseY - this.cy) <= this.радиус * this.доля;
+    }
+
+    private BoryaEntity боряДляЦентра() {
+        if (this.minecraft == null || this.minecraft.level == null) {
+            return null;
+        }
+        if (this.куклаЦентр == null || this.куклаЦентр.level() != this.minecraft.level) {
+            this.куклаЦентр = new BoryaEntity(ModEntities.BORYA, this.minecraft.level);
+        }
+        return this.куклаЦентр;
+    }
+
+    private void рисоватьВопрос(GuiGraphics g, int mouseX, int mouseY) {
         float o = Math.max(0.0F, Math.min(1.0F, this.вопрос.o));
         if (!(o < 0.1F)) {
+            if (this.папка.isEmpty()) {
+                BoryaEntity боря = this.боряДляЦентра();
+                if (боря != null) {
+                    int мас = Math.max(12, Math.round(25.0F * this.вопрос.m * this.доля));
+                    int полШ = Math.round(44.0F * this.доля);
+                    int полВ = Math.round(48.0F * this.доля);
+                    int x1 = Math.round(this.cx) - полШ;
+                    int y1 = Math.round(this.cy) - полВ;
+                    int x2 = Math.round(this.cx) + полШ;
+                    int y2 = Math.round(this.cy) + полВ;
+                    InventoryScreen.renderEntityInInventoryFollowsMouse(g, x1, y1, x2, y2, мас, 0.0625F, mouseX, mouseY, боря);
+                    return;
+                }
+            }
             float подъём = this.назадВидно ? 5.0F * this.вопрос.m * this.доля : 0.0F;
             float s = 1.3333334F * this.вопрос.m * this.доля;
             g.pose().pushPose();
@@ -592,8 +632,14 @@ public class WheelScreen extends Screen {
                     }
                 }
 
-                if (!this.папка.isEmpty() && Math.hypot(mouseX - this.cx, mouseY - this.cy) <= this.радиус * this.доля) {
-                    this.открытьПапку(WheelShow.выше(this.папка));
+                if (Math.hypot(mouseX - this.cx, mouseY - this.cy) <= this.радиус * this.доля) {
+                    if (!this.папка.isEmpty()) {
+                        this.открытьПапку(WheelShow.выше(this.папка));
+                    } else {
+                        this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                        this.minecraft.setScreen(null);
+                        Platform.get().sendToServer(new ОкноБориОткрыть());
+                    }
                 }
 
                 return true;
@@ -651,6 +697,10 @@ public class WheelScreen extends Screen {
         this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
         if ("настройки_подсветки".equals(к.ответ.id())) {
             this.minecraft.setScreen(new GlowConfigScreen(null));
+            return;
+        }
+        if ("навыки".equals(к.ответ.id())) {
+            this.minecraft.setScreen(new SkillsScreen());
             return;
         }
         к.нажата = true;

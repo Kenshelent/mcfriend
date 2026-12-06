@@ -11,8 +11,46 @@ public record HomeZones(List<HomeZones.Зона> зоны) implements CustomPack
     public static final Type<HomeZones> TYPE = new Type(McFriend.id("home_zones"));
     public static final StreamCodec<FriendlyByteBuf, HomeZones> CODEC = CustomPacketPayload.codec(HomeZones::write, HomeZones::read);
 
+    public static final int РОЛЬ_ДОМ = 10;
+    public static final int РОЛЬ_ВРЕМЯНКА = 11;
+    public static final int РОЛЬ_СТАРЫЙ = 12;
+
     public static HomeZones из(List<HomeGuess.Оценка> оценки) {
-        return из(оценки, null);
+        return из(оценки, (HomeMemory.Дом)null);
+    }
+
+    public static HomeZones из(List<HomeGuess.Оценка> оценки, HomeMemory память) {
+        if (память == null) {
+            return new HomeZones(List.of());
+        }
+        List<HomeZones.Зона> зоны = new ArrayList<>();
+        float[] пустоДоли = new float[HomeGuess.Материал.values().length];
+        HomeMemory.Дом главный = память.главныйДом();
+        if (главный != null && главный.углыX().length >= 3) {
+            зоны.add(new HomeZones.Зона(
+                главный.углыX(), главный.углыZ(), главный.низ(), главный.верх(),
+                1.0F, 0, пустоДоли, 0.0F, 0.0F, РОЛЬ_ДОМ
+            ));
+        }
+        HomeMemory.Дом вр = память.времянка();
+        if (вр != null && вр.углыX().length >= 3) {
+            зоны.add(new HomeZones.Зона(
+                вр.углыX(), вр.углыZ(), вр.низ(), вр.верх(),
+                0.5F, 0, пустоДоли, 0.0F, 0.0F, РОЛЬ_ВРЕМЯНКА
+            ));
+        }
+        for (HomeMemory.СтарыйДом ст : память.старые()) {
+            float x0 = (float)(ст.x() - 10.0);
+            float x1 = (float)(ст.x() + 10.0);
+            float z0 = (float)(ст.z() - 10.0);
+            float z1 = (float)(ст.z() + 10.0);
+            int y = главный != null ? главный.низ() : 62;
+            зоны.add(new HomeZones.Зона(
+                new float[]{x0, x1, x1, x0}, new float[]{z0, z0, z1, z1}, y, y + 6,
+                0.0F, 0, пустоДоли, 0.0F, 0.0F, РОЛЬ_СТАРЫЙ
+            ));
+        }
+        return new HomeZones(зоны);
     }
 
     public static HomeZones из(List<HomeGuess.Оценка> оценки, HomeMemory.Дом дом) {

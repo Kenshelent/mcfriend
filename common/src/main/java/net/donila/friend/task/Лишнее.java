@@ -19,6 +19,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.phys.Vec3;
 
@@ -179,7 +180,7 @@ public final class Лишнее {
             double ближе = даль * даль;
 
             for (BlockPos p : BlockPos.betweenClosed(cx - 24, дом.низ() - 1, cz - 24, cx + 24, дом.верх() + 1, cz + 24)) {
-                if (мир.isLoaded(p) && мир.getBlockState(p).getBlock() instanceof ChestBlock && !Box.trapped(мир, p) && BoryaBed.вДоме(дом, p)) {
+                if (мир.isLoaded(p) && (мир.getBlockState(p).getBlock() instanceof ChestBlock || мир.getBlockState(p).getBlock() instanceof BarrelBlock) && !Box.trapped(мир, p) && BoryaBed.вДоме(дом, p)) {
                     double d = who.distanceToSqr(Vec3.atCenterOf(p));
                     if (!(d > ближе)) {
                         Container ящик = Box.at(мир, p);

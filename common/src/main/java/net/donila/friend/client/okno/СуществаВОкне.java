@@ -55,6 +55,20 @@ public final class СуществаВОкне {
         ОкноБориСущества пакет = ЖДУТ.poll();
         if (пакет != null) {
             применитьПакет(пакет);
+        } else {
+            for (Entity копия : КОПИИ.values()) {
+                копия.xo = копия.getX();
+                копия.yo = копия.getY();
+                копия.zo = копия.getZ();
+                копия.yRotO = копия.getYRot();
+                копия.xRotO = копия.getXRot();
+                if (копия instanceof LivingEntity живое) {
+                    живое.yBodyRotO = живое.yBodyRot;
+                    живое.yHeadRotO = живое.yHeadRot;
+                    живое.oAttackAnim = живое.attackAnim;
+                    живое.calculateEntityAnimation(false);
+                }
+            }
         }
     }
 

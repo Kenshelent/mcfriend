@@ -54,6 +54,16 @@ public final class PlacedRenderer {
         return режим;
     }
 
+    public static boolean toggleZones() {
+        режим = режим == 2 ? 0 : 2;
+        ждать = 0;
+        if (режим == 0) {
+            forget();
+        }
+
+        return режим == 2;
+    }
+
     public static void forget() {
         клетки = new LongOpenHashSet();
         рёбра = new int[0];
@@ -84,33 +94,55 @@ public final class PlacedRenderer {
             зоны = оценки.зоны();
             Minecraft client = Minecraft.getInstance();
             if (режим == 2 && client.player != null) {
-                HomeZones.Зона здесь = где(client.player.getX(), client.player.getZ());
-                client.player
-                    .displayClientMessage(
-                        Component.literal(
-                            здесь == null
-                                ? "[дом] зон рядом нет"
-                                : String.format(
-                                        Locale.ROOT,
-                                        "[дом] %.0f%%, %s — %s%s",
-                                        здесь.вероятность() * 100.0,
-                                        HomeGuess.ступень(здесь.вероятность()).слово,
-                                        HomeGuess.словами(здесь.улики()),
-                                        HomeGuess.материалом(здесь.доли()).isEmpty() ? "" : "; " + HomeGuess.материалом(здесь.доли())
-                                    )
-                                    + (здесь.природные() < 0.05F ? "" : String.format(Locale.ROOT, "; стены природные %.0f%%", здесь.природные() * 100.0F))
-                                    + (здесь.обжито() < 0.05F ? "" : String.format(Locale.ROOT, "; обжито %.0f%%", здесь.обжито() * 100.0F))
-                                    + (здесь.боря() < 0 ? "" : "; Боря: «" + HomeGuess.Ступень.values()[здесь.боря()].слово + "»")
-                        ),
-                        true
-                    );
+                HomeZones.Зона здесь = внутриКакой(client.player.getX(), client.player.getZ());
+                String текст;
+                if (здесь == null) {
+                    boolean естьДом = зоны.stream().anyMatch(з -> з.боря() == HomeZones.РОЛЬ_ДОМ);
+                    boolean естьВр = зоны.stream().anyMatch(з -> з.боря() == HomeZones.РОЛЬ_ВРЕМЯНКА);
+                    текст = "[дом] Вне зон (дом: " + (естьДом ? "есть" : "нет") + ", времянка: " + (естьВр ? "есть" : "нет") + ")";
+                } else if (здесь.боря() == HomeZones.РОЛЬ_ДОМ) {
+                    текст = "[дом] Ты в: ГЛАВНЫЙ ДОМ (зелёный)";
+                } else if (здесь.боря() == HomeZones.РОЛЬ_ВРЕМЯНКА) {
+                    текст = "[дом] Ты в: ВРЕМЯНКА (оранжевый)";
+                } else if (здесь.боря() == HomeZones.РОЛЬ_СТАРЫЙ) {
+                    текст = "[дом] Ты в: СТАРЫЙ ДОМ (красный)";
+                } else {
+                    текст = "[дом] Вне зон";
+                }
+                client.player.displayClientMessage(Component.literal(текст), true);
             }
         }
+    }
+
+    private static HomeZones.Зона внутриКакой(double px, double pz) {
+        HomeZones.Зона особая = null;
+        for (HomeZones.Зона з : зоны) {
+            if (внутри(з, px, pz)) {
+                особая = з;
+                if (з.боря() == HomeZones.РОЛЬ_ДОМ) {
+                    return з;
+                }
+            }
+        }
+        return особая;
     }
 
     private static HomeZones.Зона где(double px, double pz) {
         HomeZones.Зона ближе = null;
         double лучше = Double.MAX_VALUE;
+
+        HomeZones.Зона особая = null;
+        for (HomeZones.Зона з : зоны) {
+            if (з.боря() >= HomeZones.РОЛЬ_ДОМ && внутри(з, px, pz)) {
+                особая = з;
+                if (з.боря() == HomeZones.РОЛЬ_ДОМ) {
+                    return з;
+                }
+            }
+        }
+        if (особая != null) {
+            return особая;
+        }
 
         for (HomeZones.Зона з : зоны) {
             if (внутри(з, px, pz)) {
@@ -234,7 +266,7 @@ public final class PlacedRenderer {
             }
         } else {
             for (HomeZones.Зона з : зоны) {
-                float[] цвет = цвет(з.вероятность());
+                float[] цвет = цвет(з);
                 int n = з.x().length;
 
                 for (int i = 0; i < n; i++) {
@@ -249,8 +281,17 @@ public final class PlacedRenderer {
         BufferUploader.drawWithShader(buffer.buildOrThrow());
     }
 
-    private static float[] цвет(float p) {
-        return switch (HomeGuess.ступень(p)) {
+    private static float[] цвет(HomeZones.Зона з) {
+        if (з.боря() == HomeZones.РОЛЬ_ДОМ) {
+            return new float[]{0.15F, 1.0F, 0.35F};
+        }
+        if (з.боря() == HomeZones.РОЛЬ_ВРЕМЯНКА) {
+            return new float[]{1.0F, 0.72F, 0.15F};
+        }
+        if (з.боря() == HomeZones.РОЛЬ_СТАРЫЙ) {
+            return new float[]{0.95F, 0.3F, 0.3F};
+        }
+        return switch (HomeGuess.ступень(з.вероятность())) {
             case ПОСТРОЙКА -> new float[]{0.6F, 0.6F, 0.6F};
             case ВРЕМЯНКА -> new float[]{1.0F, 0.65F, 0.2F};
             case ПОЧТИ_ДОМ -> new float[]{0.75F, 0.95F, 0.3F};

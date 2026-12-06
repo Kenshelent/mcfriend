@@ -120,13 +120,13 @@ public class McFriend {
                         long[] клетки = Placed.of(игрок.serverLevel()).рядом(игрок.blockPosition(), радиус);
                         Platform.get().sendToPlayer(игрок, new PlacedMarks(клетки));
                         BoryaEntity боря = игрок.serverLevel()
-                            .getEntitiesOfClass(BoryaEntity.class, игрок.getBoundingBox().inflate(64.0))
+                            .getEntities(ModEntities.BORYA, б -> б.isAlive())
                             .stream()
                             .min(Comparator.comparingDouble(игрок::distanceToSqr))
                             .orElse(null);
                         Platform.get().sendToPlayer(
                             игрок,
-                            HomeZones.из(HomeGuess.оценить(игрок.serverLevel(), игрок.blockPosition(), радиус, игрок), боря == null ? null : боря.дом().дом())
+                            HomeZones.из(HomeGuess.оценить(игрок.serverLevel(), игрок.blockPosition(), радиус, игрок), боря == null ? null : боря.дом())
                         );
                     }
                 )

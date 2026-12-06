@@ -240,7 +240,7 @@ public final class КамераБори {
         float яр = 0.18F + 0.82F * Mth.clamp(Mth.cos(солнце * (float) (Math.PI * 2)) * 2.0F + 0.5F, 0.0F, 1.0F);
         float r = (цвет >> 16 & 0xFF) / 255.0F * яр;
         float g = (цвет >> 8 & 0xFF) / 255.0F * яр;
-        float b = (цвет) / 255.0F * яр;
+        float b = (цвет & 0xFF) / 255.0F * яр;
         if (дождь > 0.0F) {
             float серый = (r * 0.3F + g * 0.59F + b * 0.11F) * 0.6F;
             float k = 1.0F - дождь * 0.75F;
@@ -283,7 +283,7 @@ public final class КамераБори {
         int цвет = место != null ? место.getWaterFogColor() : 329011;
         float r = (цвет >> 16 & 0xFF) / 255.0F;
         float g = (цвет >> 8 & 0xFF) / 255.0F;
-        float b = (цвет) / 255.0F;
+        float b = (цвет & 0xFF) / 255.0F;
         if (r > 0.0F && g > 0.0F && b > 0.0F) {
             float w = Math.min(1.0F / r, Math.min(1.0F / g, 1.0F / b));
             r = r * (1.0F - зрение) + r * w * зрение;
@@ -757,7 +757,7 @@ public final class КамераБори {
         int свет = свет(мир, BlockPos.containing(он.x, он.y + кого.getEyeHeight(), он.z), 11);
         RenderSystem.runAsFancy(
             () -> рисуетЭнтити.render(
-                кого, он.x - камера.x, он.y - камера.y, он.z - камера.z, Mth.lerp(доля, кого.yRotO, кого.getYRot()), доля, поза, буфер, свет
+                кого, он.x - камера.x, он.y - камера.y, он.z - камера.z, Mth.rotLerp(доля, кого.yRotO, кого.getYRot()), доля, поза, буфер, свет
             )
         );
         буфер.endBatch();

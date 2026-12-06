@@ -90,6 +90,21 @@ public class КуклаБори extends BoryaEntity {
         }
     }
 
+    public void замереть() {
+        if (this.приняла) {
+            this.xo = this.getX();
+            this.yo = this.getY();
+            this.zo = this.getZ();
+            this.yRotO = this.getYRot();
+            this.xRotO = this.getXRot();
+            this.yBodyRotO = this.yBodyRot;
+            this.yHeadRotO = this.yHeadRot;
+            this.oAttackAnim = this.attackAnim;
+            this.плавалО = this.плавает;
+            this.calculateEntityAnimation(false);
+        }
+    }
+
     private static boolean равны(Object было, Object пришло) {
         return было instanceof ItemStack а && пришло instanceof ItemStack б ? ItemStack.matches(а, б) : Objects.equals(было, пришло);
     }

@@ -59,6 +59,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biome.Precipitation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.SoundType;
@@ -3293,7 +3294,7 @@ public final class Wood implements Task {
 
         for (BlockPos p : BlockPos.betweenClosed(cx - 24, дом.низ() - 1, cz - 24, cx + 24, дом.верх() + 1, cz + 24)) {
             BlockState s = мир.getBlockState(p);
-            if (s.getBlock() instanceof ChestBlock && !Box.trapped(мир, p)) {
+            if ((s.getBlock() instanceof ChestBlock || s.getBlock() instanceof BarrelBlock) && !Box.trapped(мир, p)) {
                 видел++;
                 if (!BoryaBed.вДоме(дом, p)) {
                     вне++;
@@ -3362,10 +3363,10 @@ public final class Wood implements Task {
                 }
             } else if (this.видитТебя(who, ты)) {
                 who.stop();
-                this.лежалоПриВопросе = брёвенВСундуке(мир, р);
-                р.вопрос = "сундук";
-                р.ждётДо = мир.getGameTime() + 1200L;
                 Remark.сказать(who, Lines.ДРОВА_В_СУНДУКЕ, this);
+                McFriend.LOGGER.info("Боря: дрова — сообщил, что сложил в сундук, и закончил");
+                who.дрова(null);
+                this.кончил = true;
             }
         } else if (this.заглянуть != 0) {
             this.заглянуть(who, мир, р, ты);

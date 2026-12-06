@@ -13,8 +13,11 @@ import net.donila.friend.entity.Появление;
 import net.donila.friend.glow.ActiveSearch;
 import net.donila.friend.glow.TrackPayload;
 import net.donila.friend.home.BoryaBed;
+import net.donila.friend.home.HomeGuess;
 import net.donila.friend.home.HomeMemory;
 import net.donila.friend.meter.Tiredness;
+import net.donila.friend.skills.BoryaProgress;
+import net.donila.friend.skills.FightProgress;
 import net.donila.friend.skills.MineProgress;
 import net.donila.friend.skills.OpenSkills;
 import net.donila.friend.talk.Lines;
@@ -36,6 +39,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
 
@@ -43,7 +47,25 @@ public final class Wheel {
     public static final String ИДИ = "иди";
     public static final String НЕ_ХОДИ = "не_ходи";
     public static final String ДОМОЙ = "домой";
+    public static final String НАШ_ДОМ = "наш_дом";
     public static final String КРОВАТЬ = "кровать";
+    private static final int ВЕРСТАК_РАДИУС = 20;
+    private static final float ДОМ_ПОЛУШИРИНА = 10.0F;
+    private static final String[] ДОМ_ПОНЯЛ = new String[]{
+        "Ага, понял. Значит, тут наш дом.",
+        "Запомнил. Теперь буду знать, куда всё таскать.",
+        "О, наконец-то. Тут наш дом, ясно.",
+        "Хорошо, запомнил. Дом тут.",
+        "Ладно, понял. Буду считать это нашим домом."
+    };
+    private static final String[] ДОМ_БЕЗ_СТЕН = new String[]{
+        "Как так? Вообще что это значит? Тут же даже стен нет...",
+        "Дом? А стены где? Ну... ладно, запомнил.",
+        "Вообще что это значит... Верстак в поле — и это дом? Ладно, пусть будет.",
+        "Как так-то, ни стен, ни крыши... Но раз ты сказал дом — значит дом.",
+        "Серьёзно? Вот это — наш дом? Ну ок, буду носить сюда.",
+        "Я стен не вижу, если честно. Но ладно, запомнил где верстак."
+    };
     public static final String РАЗБУДИТЬ = "разбудить";
     public static final String ДЕРЕВО = "дерево";
     public static final String ЕДЫ = "еды";
@@ -53,7 +75,9 @@ public final class Wheel {
     public static final String ШАХТА_НЕТ = "шахта_нет";
     public static final String ОТДАЙ_РУДУ = "отдай_руду";
     public static final String В_ШАХТУ = "в_шахту";
-    public static final String ПОПРОСИТЬ = "Попросить…";
+    public static final String ВЗАИМОДЕЙСТВИЕ = "Действие…";
+    public static final String ПОПРОСИТЬ = "Поручения…";
+    public static final String ДОМ_ПАПКА = "Дом…";
     public static final double РАЗБУДИТЬ_РЯДОМ = 4.0;
     public static final double БОРЯ_ДАЛЬШЕ = 128.0;
     public static final double РУКА = 6.0;
@@ -127,6 +151,13 @@ public final class Wheel {
 
     public static List<WheelShow.Ответ> ответы(ServerPlayer игрок, BoryaEntity боря, BlockPos кровать) {
         List<WheelShow.Ответ> ответы = new ArrayList<>();
+        if (боря.погиб()) {
+            String нельзя = игрок.distanceTo(боря) > 4.5
+                ? "Подойди к нему"
+                : (!игрок.getAbilities().instabuild && игрок.getHealth() <= 2.0F ? "Нужно больше 1 сердца" : "");
+            ответы.add(new WheelShow.Ответ("оживить", "Воскресить", нельзя.isEmpty(), нельзя));
+            return ответы;
+        }
         String ждёшь = ждёшь(боря);
         if (боря.switched("ходить за мной")) {
             boolean заперта = боря.шахта().заперта();
@@ -140,12 +171,13 @@ public final class Wheel {
                         "домой",
                         "Иди домой",
                         !заперта && !спит && !обморок && !замурован && ждёшь.isEmpty(),
-                        заперта ? "Сначала выйдите из шахты" : (замурован ? "Боря замурован" : (обморок ? "Боря в обмороке" : (спит ? "Боря спит" : ждёшь)))
+                        заперта ? "Сначала выйдите из шахты" : (замурован ? "Боря замурован" : (обморок ? "Боря в обмороке" : (спит ? "Боря спит" : ждёшь))),
+                        ВЗАИМОДЕЙСТВИЕ
                     )
                 );
             } else {
                 ответы.add(
-                    new WheelShow.Ответ("не_ходи", "Можешь не ходить за мной", !заперта && ждёшь.isEmpty(), заперта ? "Сначала выйдите из шахты" : ждёшь)
+                    new WheelShow.Ответ("не_ходи", "Можешь не ходить за мной", !заперта && ждёшь.isEmpty(), заперта ? "Сначала выйдите из шахты" : ждёшь, ВЗАИМОДЕЙСТВИЕ)
                 );
             }
         } else if (!Появление.первыеДни(боря.level())) {
@@ -167,7 +199,8 @@ public final class Wheel {
                             обморок
                                 ? "Боря в обмороке"
                                 : (спит ? "Боря спит" : (злой ? "Боря злится" : (отказал ? "Боря без сил" : (провожаешь ? "Боря и так рядом" : ждёшь))))
-                        )
+                        ),
+                    ВЗАИМОДЕЙСТВИЕ
                 )
             );
         }
@@ -181,22 +214,25 @@ public final class Wheel {
                     "отдай_руду",
                     "Отдай мне руду",
                     есть && !спит && !обморок && ждёшь.isEmpty(),
-                    обморок ? "Боря в обмороке" : (спит ? "Боря спит" : (!есть ? "У Бори нет руды" : ждёшь))
+                    обморок ? "Боря в обмороке" : (спит ? "Боря спит" : (!есть ? "У Бори нет руды" : ждёшь)),
+                    ВЗАИМОДЕЙСТВИЕ
                 )
             );
         }
 
         if (боря.isSleeping()) {
             String нельзя = игрок.distanceTo(боря) > 4.0 ? "Подойди к нему" : ждёшь;
-            ответы.add(new WheelShow.Ответ("разбудить", "Разбудить Борю", нельзя.isEmpty(), нельзя));
+            ответы.add(new WheelShow.Ответ("разбудить", "Разбудить Борю", нельзя.isEmpty(), нельзя, ВЗАИМОДЕЙСТВИЕ));
         }
 
         if (кровать != null) {
             HomeMemory.Дом дом = боря.дом().дом();
             String нельзя = "";
+            boolean рядомСДомом = дом != null
+                && Math.hypot(кровать.getX() + 0.5 - дом.x(), кровать.getZ() + 0.5 - дом.z()) <= 28.0;
             if (дом == null) {
                 нельзя = "Дома нет";
-            } else if (!BoryaBed.вДоме(дом, кровать)) {
+            } else if (!BoryaBed.вДоме(дом, кровать) && !рядомСДомом) {
                 нельзя = "Кровать не в доме";
             } else if (кровать.equals(боря.кровать().где())) {
                 нельзя = "Она и так его";
@@ -204,8 +240,32 @@ public final class Wheel {
                 нельзя = ждёшь;
             }
 
-            ответы.add(new WheelShow.Ответ("кровать", "Это твоя кровать", нельзя.isEmpty(), нельзя));
+            ответы.add(new WheelShow.Ответ("кровать", "Это твоя кровать", нельзя.isEmpty(), нельзя, ДОМ_ПАПКА));
         }
+
+        HomeMemory.Вопрос вопросДома = боря.дом().вопрос(игрок.serverLevel().getGameTime());
+        if (вопросДома != HomeMemory.Вопрос.НЕТ) {
+            boolean переезд = вопросДома == HomeMemory.Вопрос.ПЕРЕЕЗД;
+            ответы.add(new WheelShow.Ответ("дом_да", переезд ? "Да, теперь живём тут" : "Насовсем, это наш дом", true, ""));
+            ответы.add(new WheelShow.Ответ("дом_времянка", переезд ? "Нет, это времянка" : "Просто времянка", true, ""));
+        } else {
+            BlockPos верстак = верстакРядом(игрок);
+            if (верстак != null) {
+                HomeMemory.Дом текущийДом = боря.дом().главныйДом();
+                boolean ужеВДоме = текущийДом != null
+                    && BoryaBed.вДоме(текущийДом, верстак)
+                    && BoryaBed.вДоме(текущийДом, игрок.blockPosition())
+                    && (кровать == null || BoryaBed.вДоме(текущийДом, кровать));
+                if (!ужеВДоме) {
+                    ответы.add(new WheelShow.Ответ("наш_дом", "Это наш дом", ждёшь.isEmpty(), ждёшь, ДОМ_ПАПКА));
+                }
+            }
+        }
+
+        int очковНавыков = (BoryaProgress.естьНаЧтоПотратить() ? BoryaProgress.очки() : 0)
+            + (FightProgress.естьНаЧтоПотратить() ? FightProgress.очки() : 0)
+            + (MineProgress.естьНаЧтоПотратить() ? MineProgress.очки() : 0);
+        ответы.add(new WheelShow.Ответ("навыки", очковНавыков > 0 ? "Навыки (+" + очковНавыков + ")" : "Навыки", true, ""));
 
         String пойти = боря.дом().дом() != null ? "Провожу" : "Пошли";
         if (боря.шахта().ждётОтвета()) {
@@ -234,7 +294,7 @@ public final class Wheel {
         }
 
         if (боря.броски().мусорРядом(игрок, боря)) {
-            ответы.add(new WheelShow.Ответ("это_тебе", "Это тебе", ждёшь.isEmpty(), ждёшь));
+            ответы.add(new WheelShow.Ответ("это_тебе", "Это тебе", ждёшь.isEmpty(), ждёшь, ВЗАИМОДЕЙСТВИЕ));
         }
 
         дрова(боря, ответы, ждёшь);
@@ -247,6 +307,10 @@ public final class Wheel {
 
     public static boolean ждётОтвета(BoryaEntity боря) {
         Request р = боря.дрова();
+        if (р != null && !р.вопрос.isEmpty() && р.ответ.isEmpty() && р.ждётДо > 0L && боря.level().getGameTime() >= р.ждётДо) {
+            р.вопрос = "";
+            р.ждётДо = -1L;
+        }
         return боря.проводить() == BoryaEntity.Проводить.ПРОСИТ
             || р != null && !р.вопрос.isEmpty() && р.ответ.isEmpty()
             || боря.снаряжение().ждёт()
@@ -264,7 +328,7 @@ public final class Wheel {
                     "Добудь дерева",
                     !р.ужеГоворил && ждёшь.isEmpty(),
                     р.ужеГоворил ? "Отстань от Бори, он и так уже это делает" : ждёшь,
-                    "Попросить…"
+                    "Поручения…"
                 )
             );
             ответы.add(р.помощь ? new WheelShow.Ответ("дрова_не_надо", "Не надо", true, "") : new WheelShow.Ответ("дрова_хватит", "Хватит", true, ""));
@@ -279,11 +343,6 @@ public final class Wheel {
 
             вШахту(боря, ответы, проводы(боря), ждёшь);
         } else {
-            if (р != null && "сундук".equals(р.вопрос)) {
-                ответы.add(new WheelShow.Ответ("дрова_отдай", "Отдай", true, ""));
-                ответы.add(new WheelShow.Ответ("дрова_пусть", "Пусть лежит", true, ""));
-            }
-
             String отказ = боря.дроваОтказ();
             String проводы = проводы(боря);
             String нельзя = !рано(боря, 0).isEmpty()
@@ -330,7 +389,7 @@ public final class Wheel {
                 ответы.add(еды(боря, проводы, ждёшь));
                 вШахту(боря, ответы, проводы, ждёшь);
             } else {
-                ответы.add(new WheelShow.Ответ("дерево", "Добудь дерева", нельзя.isEmpty(), нельзя, "Попросить…"));
+                ответы.add(new WheelShow.Ответ("дерево", "Добудь дерева", нельзя.isEmpty(), нельзя, "Поручения…"));
                 ответы.add(еды(боря, проводы, ждёшь));
                 вШахту(боря, ответы, проводы, ждёшь);
             }
@@ -344,7 +403,7 @@ public final class Wheel {
                 нельзя = боря.свояШахта().ждётДождя() ? "Пойдёт после дождя" : ждёшь;
             }
 
-            ответы.add(new WheelShow.Ответ("в_шахту", "Сходи в шахту", нельзя.isEmpty(), нельзя, "Попросить…"));
+            ответы.add(new WheelShow.Ответ("в_шахту", "Сходи в шахту", нельзя.isEmpty(), нельзя, "Поручения…"));
         }
     }
 
@@ -461,7 +520,7 @@ public final class Wheel {
                             )
                     )
             );
-        return new WheelShow.Ответ("еды", "Найди еды", нельзя.isEmpty(), нельзя, "Попросить…");
+        return new WheelShow.Ответ("еды", "Найди еды", нельзя.isEmpty(), нельзя, "Поручения…");
     }
 
     private static String проводы(BoryaEntity боря) {
@@ -734,14 +793,29 @@ public final class Wheel {
                     боря.запасБлоков().отпустил();
                     break;
                 case "кровать":
+                    боря.дом().включитьТочку(кровать);
                     boolean новая = !кровать.equals(боря.кровать().где());
                     боря.кровать().назначить(боря, кровать);
                     if (новая) {
                         Remark.сказать(боря, Lines.НОВАЯ_КРОВАТЬ, null, Set.of("колесом"));
                     }
                     break;
+                case "наш_дом":
+                    if (!назначитьДом(игрок, боря)) {
+                        return false;
+                    }
+                    break;
+                case "дом_да":
+                    боря.дом().ответитьНаВопрос(боря, true, игрок.serverLevel().getGameTime());
+                    break;
+                case "дом_времянка":
+                    боря.дом().ответитьНаВопрос(боря, false, игрок.serverLevel().getGameTime());
+                    break;
                 case "разбудить":
                     Sleep.разбудить(боря, игрок);
+                    break;
+                case "оживить":
+                    боря.начатьОживление(игрок);
                     break;
                 case "провожу":
                 case "не_провожу":
@@ -813,5 +887,78 @@ public final class Wheel {
             McFriend.LOGGER.info("Боря: колесо — «{}» уже нельзя", выбор.id());
             return false;
         }
+    }
+
+    private static BlockPos верстакРядом(ServerPlayer игрок) {
+        ServerLevel мир = игрок.serverLevel();
+        BlockPos центр = игрок.blockPosition();
+        BlockPos лучший = null;
+        double ближе = Double.MAX_VALUE;
+
+        for (BlockPos p : BlockPos.betweenClosed(
+            центр.getX() - ВЕРСТАК_РАДИУС,
+            центр.getY() - 4,
+            центр.getZ() - ВЕРСТАК_РАДИУС,
+            центр.getX() + ВЕРСТАК_РАДИУС,
+            центр.getY() + 6,
+            центр.getZ() + ВЕРСТАК_РАДИУС
+        )) {
+            if (мир.isLoaded(p) && мир.getBlockState(p).is(Blocks.CRAFTING_TABLE)) {
+                double d = p.distSqr(центр);
+                if (d < ближе) {
+                    ближе = d;
+                    лучший = p.immutable();
+                }
+            }
+        }
+
+        return лучший;
+    }
+
+    private static boolean назначитьДом(ServerPlayer игрок, BoryaEntity боря) {
+        BlockPos верстак = верстакРядом(игрок);
+        if (верстак == null) {
+            return false;
+        }
+
+        ServerLevel мир = игрок.serverLevel();
+        long сейчас = мир.getGameTime();
+        double cx = верстак.getX() + 0.5;
+        double cz = верстак.getZ() + 0.5;
+        List<HomeGuess.Оценка> рядом = HomeGuess.оценить(мир, верстак, 16, игрок);
+        HomeGuess.Оценка соСтенами = null;
+
+        for (HomeGuess.Оценка о : рядом) {
+            if (о.есть(HomeGuess.Улика.КОРОБКА)
+                && о.ступень().ordinal() >= HomeGuess.Ступень.ПОЧТИ_ДОМ.ordinal()
+                && (HomeGuess.внутри(о.зона(), cx, cz) || HomeGuess.внутри(о.зона(), игрок.getX(), игрок.getZ()))) {
+                соСтенами = о;
+                break;
+            }
+        }
+
+        HomeMemory.Дом новыйДом;
+        if (соСтенами != null) {
+            новыйДом = new HomeMemory.Дом(
+                cx,
+                cz,
+                соСтенами.зона().низ(),
+                соСтенами.зона().верх(),
+                HomeMemory.вФлоаты(соСтенами.зона().x()),
+                HomeMemory.вФлоаты(соСтенами.зона().z()),
+                HomeGuess.Ступень.ДОМ,
+                1.0,
+                соСтенами.есть(HomeGuess.Улика.НОЧУЕТ),
+                сейчас,
+                игрок.getUUID()
+            );
+        } else {
+            новыйДом = HomeMemory.зонаКластера(мир, верстак, игрок.getUUID(), сейчас, HomeGuess.Ступень.ДОМ, 1.0);
+        }
+
+        боря.дом().назначитьВручную(боря, новыйДом, сейчас);
+        String[] фразы = соСтенами != null ? ДОМ_ПОНЯЛ : ДОМ_БЕЗ_СТЕН;
+        боря.bubble().сказать(фразы[боря.getRandom().nextInt(фразы.length)]);
+        return true;
     }
 }

@@ -15,6 +15,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.phys.Vec3;
@@ -121,7 +122,7 @@ public final class РудаВСундук implements Task {
             double ближе = 4096.0;
 
             for (BlockPos p : BlockPos.betweenClosed(cx - 24, дом.низ() - 1, cz - 24, cx + 24, дом.верх() + 1, cz + 24)) {
-                if (мир.isLoaded(p) && мир.getBlockState(p).getBlock() instanceof ChestBlock && !Box.trapped(мир, p) && BoryaBed.вДоме(дом, p)) {
+                if (мир.isLoaded(p) && (мир.getBlockState(p).getBlock() instanceof ChestBlock || мир.getBlockState(p).getBlock() instanceof BarrelBlock) && !Box.trapped(мир, p) && BoryaBed.вДоме(дом, p)) {
                     double d = who.distanceToSqr(Vec3.atCenterOf(p));
                     if (!(d > 4096.0)) {
                         Container ящик = Box.at(мир, p);

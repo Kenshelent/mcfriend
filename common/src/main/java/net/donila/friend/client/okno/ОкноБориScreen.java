@@ -129,6 +129,8 @@ public final class ОкноБориScreen extends Screen implements MenuAccess<�
     private float x0;
     private float y0;
     private boolean тянем;
+    private int прошлыйТикЖивого = -1;
+    private int застылЖивой;
 
     static void фигура(ОкноБориФигура ф) {
         Minecraft игра = Minecraft.getInstance();
@@ -148,6 +150,8 @@ public final class ОкноБориScreen extends Screen implements MenuAccess<�
 
     static void забытьКуклу() {
         ждутКукле.clear();
+        кукла = null;
+        куклаЧья = -1;
     }
 
     public ОкноБориScreen(ОкноБори menu, Inventory твой, Component title) {
@@ -415,8 +419,26 @@ public final class ОкноБориScreen extends Screen implements MenuAccess<�
         super.tick();
         СуществаВОкне.тик();
         ОкноБориФигура ф = ждутКукле.poll();
-        if (ф != null && кукла != null && кукла.level() == this.minecraft.level) {
-            кукла.принять(ф);
+        if (кукла != null && кукла.level() == this.minecraft.level) {
+            if (ф != null) {
+                кукла.принять(ф);
+            } else {
+                кукла.замереть();
+            }
+        }
+
+        ОкноБориСостояние с = состояние;
+        int чей = с != null ? с.боря() : (кукла != null ? куклаЧья : -1);
+        if (чей >= 0 && this.minecraft.level != null && this.minecraft.level.getEntity(чей) instanceof LivingEntity живой) {
+            if (живой.tickCount == this.прошлыйТикЖивого) {
+                this.застылЖивой = Math.min(10, this.застылЖивой + 1);
+            } else {
+                this.прошлыйТикЖивого = живой.tickCount;
+                this.застылЖивой = 0;
+            }
+        } else {
+            this.прошлыйТикЖивого = -1;
+            this.застылЖивой = 0;
         }
 
         if (this.закр >= 0L && this.миг() <= 0.0 && this.minecraft.player != null) {
@@ -681,9 +703,8 @@ public final class ОкноБориScreen extends Screen implements MenuAccess<�
     private void боря(GuiGraphics g, ОкноБориСостояние с, int mouseX, int mouseY) {
         КуклаБори копия = кукла;
         int чей = с != null ? с.боря() : (копия != null ? куклаЧья : -1);
-        LivingEntity кого = (LivingEntity)((чей >= 0 && this.minecraft.level != null ? this.minecraft.level.getEntity(чей) : null) instanceof LivingEntity живой
-            ? живой
-            : копия);
+        LivingEntity живой = чей >= 0 && this.minecraft.level != null && this.minecraft.level.getEntity(чей) instanceof LivingEntity ж ? ж : null;
+        LivingEntity кого = живой != null && (копия == null || this.застылЖивой < 2) ? живой : копия;
         if (this.вКрае()) {
             this.шум(
                 g,
