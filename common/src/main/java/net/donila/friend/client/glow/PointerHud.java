@@ -32,6 +32,19 @@ public final class PointerHud {
     private static boolean enabled;
     private static boolean borrowed;
     private static boolean searching;
+    private static boolean remoteValid;
+    private static double remoteX;
+    private static double remoteY;
+    private static double remoteZ;
+    private static long remoteAt;
+
+    public static void updateRemote(boolean valid, double x, double y, double z) {
+        remoteValid = valid;
+        remoteX = x;
+        remoteY = y;
+        remoteZ = z;
+        remoteAt = System.currentTimeMillis();
+    }
 
     private PointerHud() {
     }
@@ -70,6 +83,7 @@ public final class PointerHud {
         }
         borrowed = false;
         searching = false;
+        remoteValid = false;
     }
 
     private static void tell(String text) {
@@ -91,16 +105,20 @@ public final class PointerHud {
         }
 
         BoryaEntity borya = nearest(player);
-        if (borya == null) {
+        Vec3 target;
+        if (borya != null) {
+            double x = Mth.lerp(partialTick, borya.xo, borya.getX());
+            double y = Mth.lerp(partialTick, borya.yo, borya.getY());
+            double z = Mth.lerp(partialTick, borya.zo, borya.getZ());
+            target = new Vec3(x, y, z);
+        } else if (remoteValid && System.currentTimeMillis() - remoteAt <= 5000L) {
+            target = new Vec3(remoteX, remoteY, remoteZ);
+        } else {
             return;
         }
 
         Camera camera = minecraft.gameRenderer.getMainCamera();
         Vec3 at = camera.getPosition();
-        double x = Mth.lerp(partialTick, borya.xo, borya.getX());
-        double y = Mth.lerp(partialTick, borya.yo, borya.getY());
-        double z = Mth.lerp(partialTick, borya.zo, borya.getZ());
-        Vec3 target = new Vec3(x, y, z);
         Vec3 fromCamera = at.subtract(target);
         Vec3 rotated = new Vec3(-fromCamera.z, fromCamera.y, fromCamera.x);
         float angle = (float) (Mth.atan2(rotated.z, rotated.x) * Mth.RAD_TO_DEG);
@@ -115,7 +133,7 @@ public final class PointerHud {
         int left = (guiWidth - 182) / 2;
         bar(graphics, left, top);
 
-        float distance = (float) Math.sqrt(player.distanceToSqr(borya));
+        float distance = (float) player.position().distanceTo(target);
         int dotX = Mth.ceil((guiWidth - 9) / 2.0F) + Mth.floor(yaw * 173.0 / 2.0 / 60.0);
         int dotY = top - 2;
         int marker = GlowSettings.marker();

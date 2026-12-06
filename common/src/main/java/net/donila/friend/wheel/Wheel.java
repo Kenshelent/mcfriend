@@ -687,7 +687,7 @@ public final class Wheel {
     public static boolean выбрал(ServerPlayer игрок, WheelPick выбор) {
         String id = выбор.id();
         if ("пассив".equals(id)) {
-            Platform.get().sendToPlayer(игрок, new TrackPayload(TrackPayload.PASSIVE));
+            ActiveSearch.togglePassive(игрок);
             return true;
         }
         if ("актив".equals(id)) {

@@ -1,8 +1,10 @@
 package net.donila.friend.glow;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.entity.ModEntities;
@@ -21,8 +23,25 @@ public final class ActiveSearch {
     private static final int FOUND_TICKS = 50;
     private static final int GLOW_TICKS = 60;
     private static final Map<UUID, State> ACTIVE = new HashMap<>();
+    private static final Set<UUID> PASSIVE = new HashSet<>();
 
     private ActiveSearch() {
+    }
+
+    public static void togglePassive(ServerPlayer player) {
+        UUID id = player.getUUID();
+        boolean on;
+        if (PASSIVE.contains(id)) {
+            PASSIVE.remove(id);
+            on = false;
+        } else {
+            PASSIVE.add(id);
+            on = true;
+        }
+        Platform.get().sendToPlayer(player, new TrackPayload(TrackPayload.PASSIVE));
+        if (on) {
+            sendPos(player);
+        }
     }
 
     public static void toggle(ServerPlayer player) {
@@ -41,6 +60,7 @@ public final class ActiveSearch {
             BoryaQuips.glow(player, borya);
         }
         Platform.get().sendToPlayer(player, new TrackPayload(TrackPayload.SEARCH_ON));
+        sendPos(player);
         tell(player, "Активный поиск включён");
     }
 
@@ -55,9 +75,19 @@ public final class ActiveSearch {
     }
 
     public static void disconnect(ServerPlayer player) {
+        PASSIVE.remove(player.getUUID());
         State state = ACTIVE.remove(player.getUUID());
         if (state != null) {
             release(player, state.borya);
+        }
+    }
+
+    private static void sendPos(ServerPlayer player) {
+        BoryaEntity borya = ОкноБориСервер.чей(player);
+        if (borya != null && borya.level() == player.level()) {
+            Platform.get().sendToPlayer(player, new TrackPayload(TrackPayload.POS, borya.getX(), borya.getY(), borya.getZ(), true));
+        } else {
+            Platform.get().sendToPlayer(player, new TrackPayload(TrackPayload.POS, 0.0, 0.0, 0.0, false));
         }
     }
 
@@ -76,6 +106,19 @@ public final class ActiveSearch {
                 release(player, state.borya);
                 Platform.get().sendToPlayer(player, new TrackPayload(TrackPayload.SEARCH_FOUND));
                 tell(player, "Боря найден");
+            }
+        }
+
+        if (server.getTickCount() % 10 == 0 && (!ACTIVE.isEmpty() || !PASSIVE.isEmpty())) {
+            Set<UUID> watchers = new HashSet<>(PASSIVE);
+            watchers.addAll(ACTIVE.keySet());
+            for (UUID id : watchers) {
+                ServerPlayer player = server.getPlayerList().getPlayer(id);
+                if (player == null) {
+                    PASSIVE.remove(id);
+                    continue;
+                }
+                sendPos(player);
             }
         }
     }

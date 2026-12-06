@@ -90,6 +90,7 @@ public class McFriendClient {
                 case TrackPayload.PASSIVE -> PointerHud.toggle();
                 case TrackPayload.SEARCH_ON -> PointerHud.onSearchStart();
                 case TrackPayload.SEARCH_OFF, TrackPayload.SEARCH_FOUND -> PointerHud.onSearchStop();
+                case TrackPayload.POS -> PointerHud.updateRemote(payload.valid(), payload.x(), payload.y(), payload.z());
                 default -> {
                 }
             }
