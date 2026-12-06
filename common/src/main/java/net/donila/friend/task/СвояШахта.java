@@ -16,8 +16,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.levelgen.Heightmap.Types;
 
 public final class СвояШахта {
@@ -61,6 +68,17 @@ public final class СвояШахта {
     private static final long ЖДАТЬ_ДОЖДЬ = 24000L;
     private UUID послеДождяЧей;
     private long послеДождяС = -1L;
+    private UUID ждётКиркуЧей;
+    private long ждётКиркуС = -1L;
+    private СвояШахта.Цель ждётКиркуЦель = СвояШахта.Цель.АЛМАЗЫ;
+    private UUID проситФакелыЧей;
+    private long проситФакелыС = -1L;
+    private СвояШахта.Цель проситФакелыЦель = СвояШахта.Цель.ВСЁ;
+    private int проситФакелыБыло;
+    private BlockPos сундукФакелов;
+    private UUID сундукФакеловЧей;
+    private long сундукФакеловС = -1L;
+    private СвояШахта.Цель сундукФакеловЦель = СвояШахта.Цель.ВСЁ;
 
     public static int пояс(int y) {
         return y >= 0 ? 0 : (y >= -32 ? 1 : 2);
@@ -456,16 +474,35 @@ public final class СвояШахта {
     }
 
     public СвояШахта.Поход начать(UUID чей, long сейчас, int норма, boolean заМной) {
+        return this.начать(чей, сейчас, норма, заМной, СвояШахта.Цель.ВСЁ);
+    }
+
+    public СвояШахта.Поход начать(UUID чей, long сейчас, int норма, boolean заМной, СвояШахта.Цель цель) {
         this.послеДождяЧей = null;
+        this.ждётКиркуЧей = null;
+        this.проситФакелыЧей = null;
+        this.сундукФакелов = null;
+        this.сундукФакеловЧей = null;
         СвояШахта.Поход п = new СвояШахта.Поход();
         п.чей = чей;
         п.начат = сейчас;
         п.норма = Math.max(1, норма);
         п.заМной = заМной;
+        п.цель = цель == null ? СвояШахта.Цель.ВСЁ : цель;
         п.шаг = this.есть() ? СвояШахта.Шаг.ВНИЗ : СвояШахта.Шаг.МЕСТО;
 
-        for (int i = 0; i < 3; i++) {
-            п.доля[i] = п.норма / 3 + (i < п.норма % 3 ? 1 : 0);
+        if (п.цель == СвояШахта.Цель.ВЕРХ) {
+            п.доля[0] = п.норма / 2;
+            п.доля[1] = п.норма - п.доля[0];
+            п.доля[2] = 0;
+        } else if (п.цель == СвояШахта.Цель.АЛМАЗЫ) {
+            п.доля[0] = 0;
+            п.доля[1] = 0;
+            п.доля[2] = п.норма;
+        } else {
+            for (int i = 0; i < 3; i++) {
+                п.доля[i] = п.норма / 3 + (i < п.норма % 3 ? 1 : 0);
+            }
         }
 
         this.поход = п;
@@ -484,6 +521,8 @@ public final class СвояШахта {
     public void tick(BoryaEntity who) {
         if (who.tickCount % 20 == 0 && who.level() instanceof ServerLevel мир) {
             this.послеДождяПроверить(who, мир);
+            this.ждатьКиркуПроверить(who, мир);
+            this.проситФакелыПроверить(who, мир);
             if (this.вернутьКнопку) {
                 Player ты = мир.getNearestPlayer(who, 16.0);
                 if (РудаВСундук.нести(who).isEmpty() || ты != null && ты.isAlive() && !ты.isSpectator()) {
@@ -509,6 +548,463 @@ public final class СвояШахта {
                     who.ответить(Lines.САМ_В_ШАХТУ_ИДУ, игрок);
                 }
             }
+        }
+    }
+
+    public static boolean естьКиркаДляАлмазов(BoryaEntity who) {
+        return Кирка.естьЧем(who, Blocks.DIAMOND_ORE.defaultBlockState());
+    }
+
+    public static boolean можетСкрафтитьЖелезнуюКирку(BoryaEntity who) {
+        int слитков = ЖелезныеВещи.слитковУНего(who);
+        if (слитков >= 3) {
+            return true;
+        }
+        if (!(who.level() instanceof ServerLevel мир)) {
+            return false;
+        }
+        net.donila.friend.home.HomeMemory.Дом дом = who.дом().дом();
+        if (дом == null) {
+            return false;
+        }
+        int cx = (int)Math.floor(дом.x());
+        int cy = дом.низ();
+        int cz = (int)Math.floor(дом.z());
+        for (BlockPos к : BlockPos.betweenClosed(cx - 14, cy - 3, cz - 14, cx + 14, cy + 8, cz + 14)) {
+            if (!мир.isLoaded(к)) {
+                continue;
+            }
+            BlockEntity be = мир.getBlockEntity(к);
+            if ((be instanceof ChestBlockEntity || be instanceof BarrelBlockEntity) && be instanceof Container cont) {
+                for (int i = 0; i < cont.getContainerSize(); i++) {
+                    ItemStack s = cont.getItem(i);
+                    if (s.is(Items.IRON_INGOT)) {
+                        слитков += s.getCount();
+                        if (слитков >= 3) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    public boolean ждётКирку() {
+        return this.ждётКиркуЧей != null;
+    }
+
+    public void ждатьКирку(UUID чей, long сейчас, СвояШахта.Цель цель) {
+        this.ждётКиркуЧей = чей;
+        this.ждётКиркуС = сейчас;
+        this.ждётКиркуЦель = цель == null ? СвояШахта.Цель.АЛМАЗЫ : цель;
+    }
+
+    public void отменитьЖдатьКирку() {
+        this.ждётКиркуЧей = null;
+        this.ждётКиркуС = -1L;
+    }
+
+    private void ждатьКиркуПроверить(BoryaEntity who, ServerLevel мир) {
+        if (this.ждётКиркуЧей == null) {
+            return;
+        }
+        long сейчас = мир.getGameTime();
+        if (this.поход != null) {
+            this.ждётКиркуЧей = null;
+            return;
+        }
+        if (сейчас - this.ждётКиркуС > 6000L) {
+            UUID чей = this.ждётКиркуЧей;
+            this.ждётКиркуЧей = null;
+            McFriend.LOGGER.info("Боря: своя шахта — не удалось сделать железную кирку за 5 минут, отменяю поход за алмазами");
+            if (мир.getPlayerByUUID(чей) instanceof ServerPlayer игрок && игрок.isAlive() && игрок.distanceTo(who) <= 32.0) {
+                who.bubble().сказать("Не вышло сделать железную кирку… За алмазами пока не пойду.");
+            }
+            return;
+        }
+        if (естьКиркаДляАлмазов(who) && Wheel.вШахтуНельзя(who).isEmpty()) {
+            UUID чей = this.ждётКиркуЧей;
+            СвояШахта.Цель цель = this.ждётКиркуЦель;
+            this.ждётКиркуЧей = null;
+            McFriend.LOGGER.info("Боря: своя шахта — железная кирка готова! Иду в шахту ({})", цель);
+            Wheel.вШахтуПойти(who, чей, сейчас, цель);
+            if (мир.getPlayerByUUID(чей) instanceof ServerPlayer игрок && игрок.isAlive() && игрок.distanceTo(who) <= 24.0) {
+                who.bubble().сказать("Кирка готова! Пошёл за алмазами.");
+            }
+        }
+    }
+
+    public static int факеловУНего(BoryaEntity who) {
+        int n = 0;
+        for (int i = 0; i < 27; i++) {
+            ItemStack s = who.bag().getItem(i);
+            if (s.is(Items.TORCH)) {
+                n += s.getCount();
+            }
+        }
+        return n;
+    }
+
+    public static boolean подготовитьФакелы(BoryaEntity who) {
+        if (факеловУНего(who) >= 8) {
+            return true;
+        }
+        // 1. Пробуем скрафтить из своей сумки (до 16 факелов)
+        скрафтитьФакелыИзСумки(who, 16);
+        if (факеловУНего(who) >= 8) {
+            return true;
+        }
+        // 2. Ищем готовые факелы или ресурсы для них в сундуках/бочках дома
+        if (who.level() instanceof ServerLevel мир) {
+            net.donila.friend.home.HomeMemory.Дом дом = who.дом().дом();
+            if (дом != null && who.bag() instanceof net.donila.friend.entity.МешокБори мешок) {
+                int cx = (int)Math.floor(дом.x());
+                int cy = дом.низ();
+                int cz = (int)Math.floor(дом.z());
+                int надо = 16 - факеловУНего(who);
+                for (BlockPos к : BlockPos.betweenClosed(cx - 14, cy - 3, cz - 14, cx + 14, cy + 8, cz + 14)) {
+                    if (надо <= 0) {
+                        break;
+                    }
+                    if (!мир.isLoaded(к)) {
+                        continue;
+                    }
+                    BlockEntity be = мир.getBlockEntity(к);
+                    if ((be instanceof ChestBlockEntity || be instanceof BarrelBlockEntity) && be instanceof Container cont) {
+                        for (int i = 0; i < cont.getContainerSize() && надо > 0; i++) {
+                            ItemStack s = cont.getItem(i);
+                            if (s.is(Items.TORCH)) {
+                                int взять = Math.min(надо, s.getCount());
+                                ItemStack взял = s.split(взять);
+                                if (s.isEmpty()) {
+                                    cont.setItem(i, ItemStack.EMPTY);
+                                }
+                                cont.setChanged();
+                                мешок.addItem(взял);
+                                надо -= взять;
+                            }
+                        }
+                    }
+                }
+                if (факеловУНего(who) < 8) {
+                    // Пробуем взять немного угля и палок из сундуков дома и скрафтить факелы
+                    забратьИзДома(мир, дом, мешок, s -> s.is(Items.COAL) || s.is(Items.CHARCOAL), 4);
+                    забратьИзДома(мир, дом, мешок, s -> s.is(Items.STICK), 4);
+                    скрафтитьФакелыИзСумки(who, 16);
+                }
+            }
+        }
+        int стало = факеловУНего(who);
+        if (стало >= 4) {
+            McFriend.LOGGER.info("Боря: своя шахта — подготовил {} факелов перед походом", стало);
+            return true;
+        }
+        return false;
+    }
+
+    private static void забратьИзДома(
+        ServerLevel мир,
+        net.donila.friend.home.HomeMemory.Дом дом,
+        net.donila.friend.entity.МешокБори мешок,
+        java.util.function.Predicate<ItemStack> фильтр,
+        int максимум
+    ) {
+        int надо = максимум;
+        int cx = (int)Math.floor(дом.x());
+        int cy = дом.низ();
+        int cz = (int)Math.floor(дом.z());
+        for (BlockPos к : BlockPos.betweenClosed(cx - 14, cy - 3, cz - 14, cx + 14, cy + 8, cz + 14)) {
+            if (надо <= 0) {
+                return;
+            }
+            if (!мир.isLoaded(к)) {
+                continue;
+            }
+            BlockEntity be = мир.getBlockEntity(к);
+            if ((be instanceof ChestBlockEntity || be instanceof BarrelBlockEntity) && be instanceof Container cont) {
+                for (int i = 0; i < cont.getContainerSize() && надо > 0; i++) {
+                    ItemStack s = cont.getItem(i);
+                    if (!s.isEmpty() && фильтр.test(s)) {
+                        int взять = Math.min(надо, s.getCount());
+                        ItemStack взял = s.split(взять);
+                        if (s.isEmpty()) {
+                            cont.setItem(i, ItemStack.EMPTY);
+                        }
+                        cont.setChanged();
+                        мешок.addItem(взял);
+                        надо -= взять;
+                    }
+                }
+            }
+        }
+    }
+
+    private static void скрафтитьФакелыИзСумки(BoryaEntity who, int цельФакелов) {
+        if (!(who.bag() instanceof net.donila.friend.entity.МешокБори мешок)) {
+            return;
+        }
+        while (факеловУНего(who) < цельФакелов) {
+            int угольСлот = -1;
+            for (int i = 0; i < 27; i++) {
+                ItemStack s = мешок.getItem(i);
+                if (s.is(Items.COAL) || s.is(Items.CHARCOAL)) {
+                    угольСлот = i;
+                    break;
+                }
+            }
+            if (угольСлот < 0) {
+                return;
+            }
+            int палкаСлот = -1;
+            for (int i = 0; i < 27; i++) {
+                if (мешок.getItem(i).is(Items.STICK)) {
+                    палкаСлот = i;
+                    break;
+                }
+            }
+            if (палкаСлот < 0) {
+                int доскиСлот = -1;
+                for (int i = 0; i < 27; i++) {
+                    ItemStack s = мешок.getItem(i);
+                    if (s.is(ItemTags.PLANKS) && s.getCount() >= 2) {
+                        доскиСлот = i;
+                        break;
+                    }
+                }
+                if (доскиСлот < 0) {
+                    for (int i = 0; i < 27; i++) {
+                        ItemStack s = мешок.getItem(i);
+                        if (s.is(ItemTags.LOGS)) {
+                            s.shrink(1);
+                            if (s.isEmpty()) {
+                                мешок.setItem(i, ItemStack.EMPTY);
+                            }
+                            мешок.addItem(new ItemStack(Items.OAK_PLANKS, 4));
+                            for (int j = 0; j < 27; j++) {
+                                if (мешок.getItem(j).is(ItemTags.PLANKS) && мешок.getItem(j).getCount() >= 2) {
+                                    доскиСлот = j;
+                                    break;
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+                if (доскиСлот >= 0) {
+                    ItemStack д = мешок.getItem(доскиСлот);
+                    д.shrink(2);
+                    if (д.isEmpty()) {
+                        мешок.setItem(доскиСлот, ItemStack.EMPTY);
+                    }
+                    мешок.addItem(new ItemStack(Items.STICK, 4));
+                    for (int i = 0; i < 27; i++) {
+                        if (мешок.getItem(i).is(Items.STICK)) {
+                            палкаСлот = i;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (палкаСлот < 0) {
+                return;
+            }
+            ItemStack у = мешок.getItem(угольСлот);
+            у.shrink(1);
+            if (у.isEmpty()) {
+                мешок.setItem(угольСлот, ItemStack.EMPTY);
+            }
+            ItemStack п = мешок.getItem(палкаСлот);
+            п.shrink(1);
+            if (п.isEmpty()) {
+                мешок.setItem(палкаСлот, ItemStack.EMPTY);
+            }
+            мешок.addItem(new ItemStack(Items.TORCH, 4));
+            мешок.setChanged();
+        }
+    }
+
+    public boolean проситФакелы() {
+        return this.проситФакелыЧей != null;
+    }
+
+    public UUID проситФакелыЧей() {
+        return this.проситФакелыЧей;
+    }
+
+    public void отменитьПослеДождя() {
+        this.послеДождяЧей = null;
+        this.послеДождяС = -1L;
+    }
+
+    public boolean идётЗаФакелами() {
+        return this.сундукФакелов != null && this.сундукФакеловЧей != null;
+    }
+
+    public BlockPos сундукФакелов() {
+        return this.сундукФакелов;
+    }
+
+    public long сундукФакеловС() {
+        return this.сундукФакеловС;
+    }
+
+    public void идтиЗаФакелами(UUID чей, long сейчас, BlockPos сундук, СвояШахта.Цель цель) {
+        this.сундукФакеловЧей = чей;
+        this.сундукФакеловС = сейчас;
+        this.сундукФакелов = сундук.immutable();
+        this.сундукФакеловЦель = цель == null ? СвояШахта.Цель.ВСЁ : цель;
+    }
+
+    public static boolean подготовитьФакелыИзСумки(BoryaEntity who) {
+        if (факеловУНего(who) >= 8) {
+            return true;
+        }
+        скрафтитьФакелыИзСумки(who, 16);
+        return факеловУНего(who) >= 4;
+    }
+
+    public static BlockPos найтиСундукСФакелами(BoryaEntity who) {
+        if (!(who.level() instanceof ServerLevel мир)) {
+            return null;
+        }
+        net.donila.friend.home.HomeMemory.Дом дом = who.дом().дом();
+        if (дом == null) {
+            return null;
+        }
+        int cx = (int)Math.floor(дом.x());
+        int cy = дом.низ();
+        int cz = (int)Math.floor(дом.z());
+        BlockPos сФакелами = null;
+        double дФ = Double.MAX_VALUE;
+        BlockPos сУглём = null;
+        double дУ = Double.MAX_VALUE;
+        for (BlockPos к : BlockPos.betweenClosed(cx - 14, cy - 3, cz - 14, cx + 14, cy + 8, cz + 14)) {
+            if (!мир.isLoaded(к)) {
+                continue;
+            }
+            BlockEntity be = мир.getBlockEntity(к);
+            if ((be instanceof ChestBlockEntity || be instanceof BarrelBlockEntity) && be instanceof Container cont) {
+                boolean естьФ = false;
+                boolean естьУ = false;
+                for (int i = 0; i < cont.getContainerSize(); i++) {
+                    ItemStack s = cont.getItem(i);
+                    if (s.is(Items.TORCH)) {
+                        естьФ = true;
+                        break;
+                    }
+                    if (s.is(Items.COAL) || s.is(Items.CHARCOAL)) {
+                        естьУ = true;
+                    }
+                }
+                double d = к.distToCenterSqr(who.position());
+                if (естьФ && d < дФ) {
+                    дФ = d;
+                    сФакелами = к.immutable();
+                } else if (естьУ && d < дУ) {
+                    дУ = d;
+                    сУглём = к.immutable();
+                }
+            }
+        }
+        return сФакелами != null ? сФакелами : сУглём;
+    }
+
+    public void завершитьСундукФакелов(BoryaEntity who, ServerLevel мир) {
+        UUID чей = this.сундукФакеловЧей;
+        СвояШахта.Цель цель = this.сундукФакеловЦель;
+        this.сундукФакелов = null;
+        this.сундукФакеловЧей = null;
+        this.сундукФакеловС = -1L;
+        if (чей == null) {
+            return;
+        }
+        boolean хватило = подготовитьФакелы(who);
+        ServerPlayer игрок = мир.getPlayerByUUID(чей) instanceof ServerPlayer sp ? sp : null;
+        if (!хватило && игрок != null && игрок.isAlive() && игрок.distanceTo(who) <= 24.0) {
+            this.попроситьФакелы(who, игрок, цель);
+        } else {
+            Wheel.вШахтуПойти(who, чей, мир.getGameTime(), цель);
+            if (игрок != null && игрок.isAlive() && игрок.distanceTo(who) <= 24.0) {
+                who.ответить(Lines.САМ_В_ШАХТУ_ИДУ, игрок);
+            }
+        }
+    }
+
+    public void попроситьФакелы(BoryaEntity who, ServerPlayer игрок, СвояШахта.Цель цель) {
+        this.проситФакелыЧей = игрок.getUUID();
+        this.проситФакелыС = who.level().getGameTime();
+        this.проситФакелыЦель = цель == null ? СвояШахта.Цель.ВСЁ : цель;
+        this.проситФакелыБыло = факеловУНего(who);
+        who.getLookControl().setLookAt(игрок, 30.0F, 30.0F);
+        who.bubble().сказать("В шахте темно, а факелов нет ни у меня, ни дома… Поделишься факелами?");
+        McFriend.LOGGER.info("Боря: своя шахта — прошу у игрока факелы перед походом ({})", this.проситФакелыЦель);
+    }
+
+    public void ответитьНаФакелы(BoryaEntity who, ServerPlayer игрок, boolean дал) {
+        if (this.проситФакелыЧей == null) {
+            return;
+        }
+        СвояШахта.Цель цель = this.проситФакелыЦель;
+        this.проситФакелыЧей = null;
+        this.проситФакелыС = -1L;
+
+        if (дал && who.bag() instanceof net.donila.friend.entity.МешокБори мешок) {
+            int надо = 16;
+            for (int i = 0; i < игрок.getInventory().getContainerSize() && надо > 0; i++) {
+                ItemStack s = игрок.getInventory().getItem(i);
+                if (s.is(Items.TORCH)) {
+                    int взять = Math.min(надо, s.getCount());
+                    ItemStack взял = s.split(взять);
+                    if (s.isEmpty()) {
+                        игрок.getInventory().setItem(i, ItemStack.EMPTY);
+                    }
+                    мешок.addItem(взял);
+                    надо -= взять;
+                }
+            }
+            игрок.getInventory().setChanged();
+            who.bubble().сказать("О, спасибо! Теперь светло будет. Пошёл в шахту!");
+            McFriend.LOGGER.info("Боря: своя шахта — получил {} факелов от игрока, иду в шахту", 16 - надо);
+        } else {
+            String[] ворчит = new String[]{
+                "Ну и ладно, в темноте покопаюсь… Потом не удивляйся, если мобы набегут!",
+                "Жадина… Ладно, пойду без факелов, сам как-нибудь разберусь.",
+                "Понятно, придётся на ощупь. Иду уж в шахту."
+            };
+            who.bubble().сказать(ворчит[who.getRandom().nextInt(ворчит.length)]);
+            McFriend.LOGGER.info("Боря: своя шахта — игрок отказал в факелах, ворчу и иду без них");
+        }
+
+        Wheel.вШахтуПойти(who, игрок.getUUID(), who.level().getGameTime(), цель);
+    }
+
+    private void проситФакелыПроверить(BoryaEntity who, ServerLevel мир) {
+        if (this.проситФакелыЧей == null) {
+            return;
+        }
+        if (this.поход != null) {
+            this.проситФакелыЧей = null;
+            return;
+        }
+        UUID чей = this.проситФакелыЧей;
+        СвояШахта.Цель цель = this.проситФакелыЦель;
+        // Если игрок просто бросил факелы на землю и Боря их подобрал
+        if (факеловУНего(who) > this.проситФакелыБыло) {
+            this.проситФакелыЧей = null;
+            this.проситФакелыС = -1L;
+            who.bubble().сказать("О, спасибо за факелы! Пошёл в шахту!");
+            Wheel.вШахтуПойти(who, чей, мир.getGameTime(), цель);
+            return;
+        }
+        ServerPlayer игрок = мир.getPlayerByUUID(чей) instanceof ServerPlayer sp ? sp : null;
+        boolean ушёл = игрок == null || !игрок.isAlive() || игрок.distanceTo(who) > 24.0;
+        if (ушёл || мир.getGameTime() - this.проситФакелыС >= 500L) {
+            this.проситФакелыЧей = null;
+            this.проситФакелыС = -1L;
+            who.bubble().сказать("Ладно, понял, факелов нет… Пойду так.");
+            McFriend.LOGGER.info("Боря: своя шахта — не дождался ответа про факелы, иду без них");
+            Wheel.вШахтуПойти(who, чей, мир.getGameTime(), цель);
         }
     }
 
@@ -566,6 +1062,7 @@ public final class СвояШахта {
             п.putIntArray("got", this.поход.добыто);
             п.putIntArray("kinds", this.поход.виды);
             п.putString("step", this.поход.шаг.name());
+            п.putString("goal", this.поход.цель.name());
             п.putBoolean("follow", this.поход.заМной);
             п.putString("quit", this.поход.бросил);
             п.putLong("notBefore", this.поход.неРаньше);
@@ -662,6 +1159,12 @@ public final class СвояШахта {
                     поход.шаг = СвояШахта.Шаг.НАВЕРХ;
                 }
 
+                try {
+                    поход.цель = п.contains("goal") ? СвояШахта.Цель.valueOf(п.getString("goal")) : СвояШахта.Цель.ВСЁ;
+                } catch (IllegalArgumentException неизвестный) {
+                    поход.цель = СвояШахта.Цель.ВСЁ;
+                }
+
                 поход.заМной = п.getBoolean("follow");
                 поход.бросил = п.getString("quit");
                 поход.неРаньше = п.contains("notBefore") ? Math.min(п.getLong("notBefore"), сейчас + 1200L) : -1L;
@@ -680,6 +1183,12 @@ public final class СвояШахта {
     public record Забой(BlockPos от, BlockPos к, int коридор, int ветка) {
     }
 
+    public enum Цель {
+        ВСЁ,
+        ВЕРХ,
+        АЛМАЗЫ;
+    }
+
     public static final class Поход {
         public UUID чей;
         public long начат;
@@ -687,6 +1196,7 @@ public final class СвояШахта {
         public final int[] доля = new int[3];
         public final int[] добыто = new int[3];
         public СвояШахта.Шаг шаг = СвояШахта.Шаг.ВНИЗ;
+        public СвояШахта.Цель цель = СвояШахта.Цель.ВСЁ;
         public boolean заМной;
         public String бросил = "";
         public long неРаньше = -1L;
@@ -713,7 +1223,7 @@ public final class СвояШахта {
                 return false;
             }
 
-            if (пояс == 2) {
+            if (пояс == 2 || this.цель == СвояШахта.Цель.ВЕРХ) {
                 return true;
             }
 

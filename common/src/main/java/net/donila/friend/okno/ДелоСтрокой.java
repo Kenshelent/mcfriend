@@ -88,6 +88,7 @@ public final class ДелоСтрокой {
         Map.entry("кладёт руду в сундук", вещь("Кладёт руду в сундук", Items.CHEST)),
         Map.entry("ждёт у входа", вещь("Ждёт тебя у входа", Items.TORCH)),
         Map.entry("в своей шахте", вещь("В своей шахте", Items.IRON_PICKAXE)),
+        Map.entry("подготовка к шахте", вещь("Готовится к шахте", Items.TORCH)),
         Map.entry("обморок", new ДелоСтрокой.Как("В обмороке", б -> ItemStack.EMPTY, 2)),
         Map.entry("без сознания", new ДелоСтрокой.Как("Без сознания", б -> ItemStack.EMPTY, 1))
     );

@@ -35,8 +35,10 @@ import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -46,6 +48,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
@@ -185,6 +188,9 @@ public final class СамВШахту implements Task {
     private int дошёлДо = -1;
     private int вышеВсего = Integer.MAX_VALUE;
     private int безПодъёма;
+    private Direction прямаяСторона;
+    private int прямаяСбоев;
+    private int факелВ = -100;
     private static final int НЕ_ПОДНИМАЮСЬ = 600;
     public static volatile boolean БЕЗ_СТОРОЖА_ПОДЪЁМА;
     private BlockPos неЧинится;
@@ -368,6 +374,7 @@ public final class СамВШахту implements Task {
 
                 if (!this.слушает(who, мир)) {
                     if (п.шаг == СвояШахта.Шаг.ВНИЗ) {
+                        this.осветить(who, мир, ш);
                         this.гость(who, мир, п);
                         this.сторож(who, мир, ш, п);
                     }
@@ -752,6 +759,10 @@ public final class СамВШахту implements Task {
         }
 
         if (!who.естьКирка()) {
+            return "нет кирки";
+        }
+
+        if (п.цель == СвояШахта.Цель.АЛМАЗЫ && !СвояШахта.естьКиркаДляАлмазов(who)) {
             return "нет кирки";
         }
 
@@ -2473,7 +2484,7 @@ public final class СамВШахту implements Task {
                                     this.кКраюОткуда = null;
                                     this.кКраюСтоит = 0;
                                     this.ямуСказал = false;
-                                    if (!лезет && who.tickCount - this.послалВ >= 20) {
+                                    if (!this.прямаяЛестница(who, мир, ш, п) && !лезет && who.tickCount - this.послалВ >= 20) {
                                         who.пешком(false);
                                         if (who.выбратьсяНаверх()) {
                                             this.trip = who.trip();
@@ -2945,6 +2956,192 @@ public final class СамВШахту implements Task {
                 }
             }
         }
+    }
+
+    private void осветить(BoryaEntity who, ServerLevel мир, СвояШахта ш) {
+        if (who.tickCount - this.факелВ < 20) {
+            return;
+        }
+        BlockPos тут = who.blockPosition();
+        if (!Where.подЗемлёй(мир, тут) || !мир.getBlockState(тут).isAir() || !мир.getFluidState(тут).isEmpty()) {
+            return;
+        }
+        // В Minecraft 1.18+ враждебные мобы спавнятся только при block light == 0.
+        // Ставим факел при block light <= 1 (раз в ~12-13 блоков в тоннеле), освещая и вход от ночного спавна.
+        if (мир.getBrightness(LightLayer.BLOCK, тут) > 1 || мир.getBrightness(LightLayer.SKY, тут) >= 14) {
+            return;
+        }
+        // Не ставим на месте, где моб не может заспавниться (например, низкий потолок < 2 блоков)
+        if (!мир.getBlockState(тут.above()).getCollisionShape(мир, тут.above()).isEmpty()) {
+            return;
+        }
+        BlockPos пол = тут.below();
+        if (!мир.getBlockState(пол).isFaceSturdy(мир, пол, Direction.UP)) {
+            return;
+        }
+        if (!this.взятьФакел(who)) {
+            return;
+        }
+        мир.setBlock(тут, Blocks.TORCH.defaultBlockState(), 3);
+        мир.playSound(null, тут, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.8F, 1.0F);
+        who.swing(InteractionHand.MAIN_HAND);
+        this.факелВ = who.tickCount;
+        McFriend.LOGGER.info("Боря: своя шахта — поставил факел в {} (свет был <= 1)", тут.toShortString());
+    }
+
+    private boolean взятьФакел(BoryaEntity who) {
+        for (int i = 0; i < 27; i++) {
+            ItemStack s = who.bag().getItem(i);
+            if (s.is(Items.TORCH)) {
+                s.shrink(1);
+                if (s.isEmpty()) {
+                    who.bag().setItem(i, ItemStack.EMPTY);
+                }
+                who.bag().setChanged();
+                return true;
+            }
+        }
+
+        // Пробуем скрафтить 4 факела из угля + палки (при необходимости делаем палки из досок/брёвен)
+        int угольСлот = -1;
+        for (int i = 0; i < 27; i++) {
+            ItemStack s = who.bag().getItem(i);
+            if (s.is(Items.COAL) || s.is(Items.CHARCOAL)) {
+                угольСлот = i;
+                break;
+            }
+        }
+        if (угольСлот < 0) {
+            return false;
+        }
+
+        int палкаСлот = найтиПалку(who);
+        if (палкаСлот < 0) {
+            int доскиСлот = -1;
+            for (int i = 0; i < 27; i++) {
+                ItemStack s = who.bag().getItem(i);
+                if (s.is(ItemTags.PLANKS) && s.getCount() >= 2) {
+                    доскиСлот = i;
+                    break;
+                }
+            }
+            if (доскиСлот < 0) {
+                for (int i = 0; i < 27; i++) {
+                    ItemStack s = who.bag().getItem(i);
+                    if (s.is(ItemTags.LOGS)) {
+                        s.shrink(1);
+                        if (s.isEmpty()) {
+                            who.bag().setItem(i, ItemStack.EMPTY);
+                        }
+                        if (who.bag() instanceof net.donila.friend.entity.МешокБори м) {
+                            м.addItem(new ItemStack(Items.OAK_PLANKS, 4));
+                        }
+                        for (int j = 0; j < 27; j++) {
+                            if (who.bag().getItem(j).is(ItemTags.PLANKS) && who.bag().getItem(j).getCount() >= 2) {
+                                доскиСлот = j;
+                                break;
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+            if (доскиСлот >= 0) {
+                ItemStack д = who.bag().getItem(доскиСлот);
+                д.shrink(2);
+                if (д.isEmpty()) {
+                    who.bag().setItem(доскиСлот, ItemStack.EMPTY);
+                }
+                if (who.bag() instanceof net.donila.friend.entity.МешокБори м) {
+                    м.addItem(new ItemStack(Items.STICK, 4));
+                }
+                палкаСлот = найтиПалку(who);
+            }
+        }
+
+        if (палкаСлот < 0) {
+            return false;
+        }
+
+        ItemStack уголь = who.bag().getItem(угольСлот);
+        уголь.shrink(1);
+        if (уголь.isEmpty()) {
+            who.bag().setItem(угольСлот, ItemStack.EMPTY);
+        }
+        ItemStack палка = who.bag().getItem(палкаСлот);
+        палка.shrink(1);
+        if (палка.isEmpty()) {
+            who.bag().setItem(палкаСлот, ItemStack.EMPTY);
+        }
+        if (who.bag() instanceof net.donila.friend.entity.МешокБори м) {
+            м.addItem(new ItemStack(Items.TORCH, 3));
+        }
+        who.bag().setChanged();
+        return true;
+    }
+
+    private static int найтиПалку(BoryaEntity who) {
+        for (int i = 0; i < 27; i++) {
+            if (who.bag().getItem(i).is(Items.STICK)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private boolean прямаяЛестница(BoryaEntity who, ServerLevel мир, СвояШахта ш, СвояШахта.Поход п) {
+        if (!who.естьКирка() || this.прямаяСбоев >= 8) {
+            return false;
+        }
+
+        BlockPos тут = who.blockPosition();
+        if (this.прямаяСторона == null) {
+            HomeMemory.Дом дом = who.дом().дом();
+            if (дом != null) {
+                double dx = дом.x() - who.getX();
+                double dz = дом.z() - who.getZ();
+                this.прямаяСторона = Math.abs(dx) >= Math.abs(dz)
+                    ? (dx >= 0.0 ? Direction.EAST : Direction.WEST)
+                    : (dz >= 0.0 ? Direction.SOUTH : Direction.NORTH);
+            } else {
+                this.прямаяСторона = who.getDirection();
+            }
+        }
+
+        Direction[] порядок = new Direction[]{
+            this.прямаяСторона,
+            this.прямаяСторона.getClockWise(),
+            this.прямаяСторона.getCounterClockWise(),
+            this.прямаяСторона.getOpposite()
+        };
+
+        for (Direction д : порядок) {
+            BlockPos след = тут.relative(д).above();
+            СамВШахту.Ступень рез = this.готовить(who, мир, ш, п, тут, след, true);
+            if (рез == СамВШахту.Ступень.РАБОТАЮ) {
+                this.прямаяСторона = д;
+                this.прямаяСбоев = 0;
+                this.что = "копает прямую лестницу наверх";
+                return true;
+            }
+            if (рез == СамВШахту.Ступень.ГОТОВА) {
+                this.прямаяСторона = д;
+                this.прямаяСбоев = 0;
+                this.что = "поднимается по лестнице наверх";
+                if (who.trip() != this.trip || who.цельХода() == null || !след.equals(who.цельХода())) {
+                    who.пешком(true);
+                    who.строить(true);
+                    who.вплавь(true);
+                    who.sendToExact(след);
+                    this.trip = who.trip();
+                    this.послалВ = who.tickCount;
+                }
+                return true;
+            }
+        }
+
+        this.прямаяСбоев++;
+        return false;
     }
 
     private enum Ступень {

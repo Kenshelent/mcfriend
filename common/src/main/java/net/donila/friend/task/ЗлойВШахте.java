@@ -96,7 +96,11 @@ public final class ЗлойВШахте {
         }
 
         for (Mob м : who.враги().злые()) {
-            if (м.isAlive() && who.враги().знает(м) && !Fight.возьмётся(who, м) && м.blockPosition().closerThan(где, r)) {
+            if (м.isAlive()
+                && who.враги().знает(м)
+                && !Fight.возьмётся(who, м)
+                && м.blockPosition().closerThan(где, r)
+                && (who.level() instanceof ServerLevel мир ? дойдёт(who, мир, м) : !заСтеной(who, м))) {
                 return м;
             }
         }
@@ -644,8 +648,8 @@ public final class ЗлойВШахте {
             return true;
         }
 
-        if (м instanceof Spider) {
-            return !заСтеной(who, м);
+        if (м instanceof Spider && м.hasLineOfSight(who)) {
+            return true;
         }
 
         long[] было = ПЕШКОМ.get(м.getUUID());
