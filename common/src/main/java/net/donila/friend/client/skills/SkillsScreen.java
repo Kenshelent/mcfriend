@@ -153,7 +153,7 @@ public class SkillsScreen extends Screen {
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (клавиша != null && клавиша.matches(keyCode, scanCode)) {
-            if (this.клавишаОтпущена && !this.заперто()) {
+            if (this.клавишаОтпущена) {
                 ждётОтпускания = true;
                 this.onClose();
             }
@@ -177,7 +177,7 @@ public class SkillsScreen extends Screen {
     }
 
     public boolean shouldCloseOnEsc() {
-        return !this.заперто();
+        return true;
     }
 
     private boolean заперто() {
@@ -1431,6 +1431,10 @@ public class SkillsScreen extends Screen {
 
     public void removed() {
         if (!this.позади) {
+            шахтуСразу = false;
+            if (this.повышения != null) {
+                this.повышения.засчитать();
+            }
             if (this.слой != null) {
                 this.слой.destroyBuffers();
                 this.слой = null;

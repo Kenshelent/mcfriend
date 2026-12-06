@@ -31,6 +31,17 @@ final class SkillUpgrades {
         return false;
     }
 
+    void засчитать() {
+        for (SkillHover h : this.поЧасовой) {
+            String id = h.ветка.id();
+            int ст = SkillTiers.ступень(id);
+            if (ст > SkillTiers.показано(id)) {
+                SkillTiers.показать(id, ст);
+            }
+            h.снятьПовышение();
+        }
+    }
+
     private static boolean ждёт(SkillHover h) {
         return SkillTiers.ступень(h.ветка.id()) > SkillTiers.показано(h.ветка.id());
     }
