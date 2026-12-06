@@ -426,6 +426,11 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
     private int круговБезТолку;
     private long кругБлижеТик;
     private static final int ПРОСТОР = 64;
+    private UUID ведуДомойКого;
+    private boolean ведуДомойСтарт;
+    private final ArrayDeque<BlockPos> крошкиПути = new ArrayDeque<>();
+    private net.minecraft.resources.ResourceKey<Level> крошкиМир;
+    private static final int КРОШЕК_МАКС = 120;
 
     public BoryaEntity(EntityType<? extends BoryaEntity> type, Level level) {
         super(type, level);
@@ -651,6 +656,9 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
 
             if (!this.level().isClientSide && this.isAlive()) {
                 OwnLoading.держать(this);
+                if (this.tickCount % 10 == 0) {
+                    this.записатьКрошку();
+                }
             }
 
             if (!this.level().isClientSide && this.isLeashed()) {
@@ -3261,8 +3269,60 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
         }
     }
 
+    public void вестиДомой(Player игрок) {
+        if (игрок == null) {
+            return;
+        }
+        this.ведуДомойКого = игрок.getUUID();
+        this.ведуДомойСтарт = true;
+    }
+
+    public boolean ведётДомой() {
+        return this.ведуДомойКого != null;
+    }
+
+    public UUID когоВедётДомой() {
+        return this.ведуДомойКого;
+    }
+
+    public boolean ведётДомойПервыйРаз() {
+        if (this.ведуДомойСтарт) {
+            this.ведуДомойСтарт = false;
+            return true;
+        }
+        return false;
+    }
+
+    public void отменитьВестиДомой() {
+        this.ведуДомойКого = null;
+        this.ведуДомойСтарт = false;
+    }
+
+    public List<BlockPos> крошкиПути() {
+        return new ArrayList<>(this.крошкиПути);
+    }
+
+    private void записатьКрошку() {
+        net.minecraft.resources.ResourceKey<Level> dim = this.level().dimension();
+        if (this.крошкиМир != dim) {
+            this.крошкиМир = dim;
+            this.крошкиПути.clear();
+        }
+        BlockPos тут = this.blockPosition();
+        BlockPos последняя = this.крошкиПути.peekLast();
+        if (последняя == null || последняя.distSqr(тут) >= 16.0) {
+            this.крошкиПути.addLast(тут.immutable());
+            while (this.крошкиПути.size() > КРОШЕК_МАКС) {
+                this.крошкиПути.pollFirst();
+            }
+        }
+    }
+
     @Override
     protected boolean наверхБезКирки(BlockPos from) {
+        if (this.ведётДомой()) {
+            return false;
+        }
         if (!this.естьКирка() && this.level() instanceof ServerLevel мир) {
             long var8 = мир.getGameTime();
             if (this.наверхЖдуС >= 0L && var8 - this.наверхЖдуС > 600L) {

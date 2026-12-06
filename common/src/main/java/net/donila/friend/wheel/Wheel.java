@@ -9,6 +9,7 @@ import net.donila.friend.platform.Platform;
 import net.donila.friend.McFriend;
 import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.entity.ModEntities;
+import net.donila.friend.entity.WalkerEntity;
 import net.donila.friend.entity.Появление;
 import net.donila.friend.glow.ActiveSearch;
 import net.donila.friend.glow.TrackPayload;
@@ -26,6 +27,7 @@ import net.donila.friend.talk.Remark;
 import net.donila.friend.task.Foe;
 import net.donila.friend.task.Sleep;
 import net.donila.friend.task.Wood;
+import net.donila.friend.task.ВестиДомой;
 import net.donila.friend.task.Кирка;
 import net.donila.friend.task.РудуТебе;
 import net.donila.friend.task.СвояШахта;
@@ -48,6 +50,8 @@ public final class Wheel {
     public static final String ИДИ = "иди";
     public static final String НЕ_ХОДИ = "не_ходи";
     public static final String ДОМОЙ = "домой";
+    public static final String ВЕСТИ_ДОМОЙ = "вести_домой";
+    public static final String ХВАТИТ_ВЕСТИ = "хватит_вести";
     public static final String НАШ_ДОМ = "наш_дом";
     public static final String КРОВАТЬ = "кровать";
     private static final int ВЕРСТАК_РАДИУС = 20;
@@ -204,6 +208,30 @@ public final class Wheel {
                     ВЗАИМОДЕЙСТВИЕ
                 )
             );
+        }
+
+        if (боря.ведётДомой()) {
+            ответы.add(new WheelShow.Ответ(ХВАТИТ_ВЕСТИ, "Хватит вести", true, ""));
+        } else {
+            HomeMemory.Дом цельДома = ВестиДомой.цельДома(боря);
+            if (цельДома != null) {
+                boolean далекоОтДома = Math.hypot(игрок.getX() - цельДома.x(), игрок.getZ() - цельДома.z()) > 16.0
+                    || !WalkerEntity.выбрался(игрок.level(), игрок.blockPosition());
+                if (далекоОтДома) {
+                    boolean спит = боря.isSleeping();
+                    boolean обморок = боря.вОбмороке();
+                    boolean замурован = боря.замуровал() != null;
+                    ответы.add(
+                        new WheelShow.Ответ(
+                            ВЕСТИ_ДОМОЙ,
+                            "Выведи нас домой",
+                            !спит && !обморок && !замурован && ждёшь.isEmpty(),
+                            замурован ? "Боря замурован" : (обморок ? "Боря в обмороке" : (спит ? "Боря спит" : ждёшь)),
+                            ВЗАИМОДЕЙСТВИЕ
+                        )
+                    );
+                }
+            }
         }
 
         if (Кирка.умеет() && боря.шахта().заперта()) {
@@ -780,11 +808,13 @@ public final class Wheel {
                         return true;
                     }
 
+                    боря.отменитьВестиДомой();
                     боря.flip("ходить за мной", true);
                     боря.шахта().позвал(боря);
                     Remark.сказать(боря, боря.кровать().несёт() ? Lines.НЕСУ_А_ТЫ_ЗОВЁШЬ : Lines.ИДУ_ЗА_ТОБОЙ, null);
                     break;
                 case "домой":
+                    боря.отменитьВестиДомой();
                     боря.flip("ходить за мной", false);
                     боря.запасБлоков().отпустил();
                     боря.домой();
@@ -800,8 +830,19 @@ public final class Wheel {
                     McFriend.LOGGER.info("Боря: колесо — «Иди домой»");
                     break;
                 case "не_ходи":
+                    боря.отменитьВестиДомой();
                     боря.flip("ходить за мной", false);
                     боря.запасБлоков().отпустил();
+                    break;
+                case "вести_домой":
+                    боря.flip("ходить за мной", false);
+                    боря.вестиДомой(игрок);
+                    McFriend.LOGGER.info("Боря: колесо — «Выведи нас домой»");
+                    break;
+                case "хватит_вести":
+                    боря.отменитьВестиДомой();
+                    боря.bubble().сказать("Ладно, дальше сам!");
+                    McFriend.LOGGER.info("Боря: колесо — «Хватит вести»");
                     break;
                 case "кровать":
                     боря.дом().включитьТочку(кровать);

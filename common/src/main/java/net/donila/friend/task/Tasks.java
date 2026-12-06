@@ -30,6 +30,7 @@ public final class Tasks {
                 new Fight(),
                 new Foe(),
                 new Замурован(),
+                new ВестиДомой(),
                 new Разгрузиться(),
                 new ДомойПешком(),
                 new УчитсяКопать(),
