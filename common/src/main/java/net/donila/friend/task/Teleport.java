@@ -441,7 +441,8 @@ public final class Teleport {
                 return false;
             }
 
-            for (int r = 16; r <= Math.min(64.0, до); r += 8) {
+            int maxR = (int) Math.min(64.0, до);
+            for (int r = 16; r <= maxR; r += 8) {
                 for (double угол : new double[]{0.0, 0.35, -0.35, 0.7, -0.7}) {
                     double c = Math.cos(угол);
                     double s = Math.sin(угол);

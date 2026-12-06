@@ -84,7 +84,8 @@ public final class Terrain {
             return false;
         }
 
-        for (int y = feet.getY() + 1; y < head; y++) {
+        int headEnd = (int) Math.ceil(head);
+        for (int y = feet.getY() + 1; y < headEnd; y++) {
             BlockPos cell = new BlockPos(feet.getX(), y, feet.getZ());
             BlockState state = level.getBlockState(cell);
             if (hurts(state) || burning(level, cell)) {

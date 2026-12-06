@@ -870,11 +870,13 @@ final class Follow implements Task {
             BlockPos лучшее = null;
             double ближе = Double.MAX_VALUE;
 
+            int высота = (int) Math.ceil(who.getBbHeight());
+
             for (Direction сторона : Plane.HORIZONTAL) {
                 BlockPos к = ты.relative(сторона);
                 boolean пусто = true;
 
-                for (int y = 0; y < Math.ceil(who.getBbHeight()) && пусто; y++) {
+                for (int y = 0; y < высота && пусто; y++) {
                     BlockPos клетка = к.above(y);
                     пусто = who.level().getBlockState(клетка).getCollisionShape(who.level(), клетка).isEmpty()
                         && who.level().getFluidState(клетка).isEmpty();

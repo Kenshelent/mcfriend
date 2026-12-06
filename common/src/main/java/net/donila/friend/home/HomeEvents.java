@@ -563,10 +563,12 @@ public final class HomeEvents {
             }
 
             MutableBlockPos p = new MutableBlockPos();
+            int xEnd = (int) Math.ceil(x1);
+            int zEnd = (int) Math.ceil(z1);
 
             for (int y = з.низ(); y < з.верх(); y++) {
-                for (int x = (int)Math.floor(x0); x < Math.ceil(x1); x++) {
-                    for (int z = (int)Math.floor(z0); z < Math.ceil(z1); z++) {
+                for (int x = (int)Math.floor(x0); x < xEnd; x++) {
+                    for (int z = (int)Math.floor(z0); z < zEnd; z++) {
                         if (HomeGuess.внутри(з, x + 0.5, z + 0.5)) {
                             p.set(x, y, z);
                             if (отметки.есть(p)) {
